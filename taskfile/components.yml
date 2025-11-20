@@ -58,62 +58,29 @@ tasks:
   ######################## WIT #####################################
   ###################################################################
 
-  clean-wit-all:
-    cmds:
-      - for: { var: ALL_COMPONENTS }
-        task: clean-wit
-        vars:
-          COMPONENT: "{{.ITEM}}"
-
   clean-wit:
-    requires:
-      vars: [COMPONENT]
     cmds:
-      - echo "Cleaning WIT for component {{.COMPONENT}}"
-      - rm -rf "./components/{{.COMPONENT}}/wit"
-
-  fetch-wit-all:
-    cmds:
-      - for: { var: ALL_COMPONENTS }
-        task: fetch-wit-{{.ITEM}}
-        vars:
-          COMPOMENT: "{{.ITEM}}"
+      - echo "Cleaning WIT"
+      - rm -rf "wit-worlds"
 
   fetch-wit:
-    requires:
-      vars: [COMPONENT]
     cmds:
-      - task: fetch-wit-{{.COMPONENT}}
+      - task: download-wit
+      - cd "{{.WIT_DEFINITIONS_DIR}}/operator" && wkg wit fetch
+      - cd "{{.WIT_DEFINITIONS_DIR}}/aggregator" && wkg wit fetch
 
-  fetch-wit-operator:
+  download-wit:
     internal: true
+    deps: [clean-wit]
+    vars:
+      BRANCH: '{{.BRANCH | default "main"}}'
+      TEMP_CLONE_PATH: ".temp-clone"
     cmds:
-      - for: { var: COMPONENT_WITS_OPERATOR }
-        task: fetch-single-wit
-        vars:
-          WIT_ITEM: "{{.ITEM}}"
-          COMPONENT: "operator"
-
-  fetch-wit-aggregator:
-    internal: true
-    cmds:
-      - for: { var: COMPONENT_WITS_AGGREGATOR }
-        task: fetch-single-wit
-        vars:
-          WIT_ITEM: "{{.ITEM}}"
-          COMPONENT: "aggregator"
-
-  fetch-single-wit:
-    internal: true
-    requires:
-      vars: [WIT_ITEM, COMPONENT]
-    deps:
-      - task: clean-wit
-        vars:
-          COMPONENT: "{{.COMPONENT}}"
-    cmds:
-      - echo "Fetching WIT for component {{.COMPONENT}} - {{.WIT_ITEM}}"
-      - mkdir -p "./components/{{.COMPONENT}}/wit"
-      - wkg get "{{.WIT_ITEM}}" --output "./components/{{.COMPONENT}}/wit/"
-      - wkg wit fetch -d "./components/{{.COMPONENT}}/wit"
-      - echo "Completed fetch for {{.WIT_ITEM}}"
+      - echo "Downloading WIT worlds from {{.BRANCH}} branch"
+      - rm -rf "{{.TEMP_CLONE_PATH}}"
+      - mkdir -p "{{.TEMP_CLONE_PATH}}"
+      - rm -rf "{{.WIT_DEFINITIONS_DIR}}"
+      - mkdir -p "{{.WIT_DEFINITIONS_DIR}}"
+      - git -C "{{.TEMP_CLONE_PATH}}" clone --depth=1 --branch {{.BRANCH}} --single-branch https://github.com/Lay3rLabs/wavs-wasi.git
+      - cp -R "{{.TEMP_CLONE_PATH}}"/wavs-wasi/wit-definitions/* "{{.WIT_DEFINITIONS_DIR}}/"
+      - rm -rf "{{.TEMP_CLONE_PATH}}"

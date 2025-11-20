@@ -17,6 +17,7 @@ vars:
   CHAINS_DIR: '{{joinPath .BACKEND_DIR "chains"}}'
   DOCKER_DIR: '{{joinPath .BACKEND_DIR "docker"}}'
   MIDDLEWARE_DIR: '{{joinPath .BACKEND_DIR "middleware"}}'
+  WIT_DEFINITIONS_DIR: '{{joinPath .REPO_ROOT "wit-definitions"}}'
   ARTIFACTS_PATH: '{{joinPath .REPO_ROOT "builds"}}'
   COMPONENTS_ARTIFACTS_PATH: '{{joinPath .ARTIFACTS_PATH "components"}}'
   CONTRACTS_ARTIFACTS_PATH: '{{joinPath .ARTIFACTS_PATH "contracts"}}'
