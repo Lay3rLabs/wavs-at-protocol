@@ -4834,6 +4834,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "wavs-at-protocol-operator"
+version = "0.0.1"
+dependencies = [
+ "alloy-primitives",
+ "alloy-provider",
+ "alloy-sol-types",
+ "anyhow",
+ "serde",
+ "serde_json",
+ "wasip2",
+ "wavs-wasi-utils",
+ "wit-bindgen 0.48.0",
+ "wit-bindgen-rt",
+ "wstd",
+]
+
+[[package]]
 name = "wavs-types"
 version = "2.0.0-rc.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"

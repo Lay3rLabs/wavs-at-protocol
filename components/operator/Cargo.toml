@@ -1,0 +1,25 @@
+[package]
+name = "wavs-at-protocol-operator"
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+anyhow = { workspace = true }
+wstd = { workspace = true }
+wit-bindgen-rt = { workspace = true }
+alloy-primitives = { workspace = true }
+alloy-sol-types = { workspace = true }
+alloy-provider = { workspace = true }
+wavs-wasi-utils = { workspace = true }
+wit-bindgen = { workspace = true }
+wasip2 = { workspace = true }

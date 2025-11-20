@@ -1,7 +1,7 @@
 version: "3"
 
 vars:
-  ALL_COMPONENTS: ["aggregator"]
+  ALL_COMPONENTS: ["operator", "aggregator"]
   ALL_CONTRACTS: []
 
   REPO_ROOT:
