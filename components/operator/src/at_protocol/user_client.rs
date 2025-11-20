@@ -1,6 +1,8 @@
+use atrium_api::{
+    app::bsky::feed::{defs::FeedViewPost, get_author_feed},
+    com::atproto::identity::resolve_handle,
+};
 use wavs_wasi_utils::http::{fetch_json, http_request_get};
-
-use crate::at_protocol::types::{AuthorFeedResponse, Post, ResolveHandleResponse};
 
 pub struct AtProtocolUserClient {
     // Username we are reading from
@@ -24,28 +26,32 @@ impl AtProtocolUserClient {
     /// This converts a username like "alice.bsky.social" to a DID like "did:plc:..."
     pub async fn fetch_did(&self) -> anyhow::Result<String> {
         let resolve_url = format!(
-            "{}/com.atproto.identity.resolveHandle?handle={}",
-            self.api_base, self.username
+            "{}/{}?handle={}",
+            self.api_base,
+            resolve_handle::NSID,
+            self.username
         );
 
         let request = http_request_get(&resolve_url)?;
 
-        let response: ResolveHandleResponse = fetch_json(request).await?;
+        let response: resolve_handle::Output = fetch_json(request).await?;
 
-        Ok(response.did)
+        Ok(String::from(response.data.did))
     }
 
     /// Fetch posts for a given DID
     /// Returns a list of posts with their content, author info, and metadata
-    pub async fn fetch_posts(&self, did: &str) -> anyhow::Result<Vec<Post>> {
+    pub async fn fetch_posts(&self, did: &str) -> anyhow::Result<Vec<FeedViewPost>> {
         let feed_url = format!(
-            "{}/app.bsky.feed.getAuthorFeed?actor={}&limit=100",
-            self.api_base, did
+            "{}/{}?actor={}&limit=100",
+            self.api_base,
+            get_author_feed::NSID,
+            did
         );
 
         let request = http_request_get(&feed_url)?;
-        let response: AuthorFeedResponse = fetch_json(request).await?;
+        let response: get_author_feed::Output = fetch_json(request).await?;
 
-        Ok(response.feed)
+        Ok(response.data.feed)
     }
 }
