@@ -27,4 +27,18 @@ pub struct Author {
 pub struct PostRecord {
     pub text: String,
     pub created_at: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reply: Option<ReplyRef>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct ReplyRef {
+    pub parent: PostRef,
+    pub root: PostRef,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct PostRef {
+    pub uri: String,
+    pub cid: String,
 }
