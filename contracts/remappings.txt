@@ -1,0 +1,13 @@
+@openzeppelin/=node_modules/@openzeppelin/
+@openzeppelin-upgrades/=node_modules/@wavs/solidity/contracts/lib/eigenlayer-middleware/lib/openzeppelin-contracts-upgradeable/
+@wavs/=node_modules/@wavs/solidity/contracts/
+ds-test/=node_modules/@wavs/solidity/contracts/lib/eigenlayer-middleware/lib/eigenlayer-contracts/lib/ds-test/
+eigenlayer-contracts/=node_modules/@wavs/solidity/contracts/lib/eigenlayer-middleware/lib/eigenlayer-contracts/
+eigenlayer-middleware/=node_modules/@wavs/solidity/contracts/lib/eigenlayer-middleware/
+erc4626-tests/=node_modules/@wavs/solidity/contracts/lib/eigenlayer-middleware/lib/openzeppelin-contracts/lib/erc4626-tests/
+forge-std/=node_modules/forge-std/src/
+openzeppelin-contracts-upgradeable-v4.9.0/=node_modules/@wavs/solidity/contracts/lib/eigenlayer-middleware/lib/eigenlayer-contracts/lib/openzeppelin-contracts-upgradeable-v4.9.0/
+openzeppelin-contracts-upgradeable/=node_modules/@wavs/solidity/contracts/lib/eigenlayer-middleware/lib/openzeppelin-contracts-upgradeable/
+openzeppelin-contracts-v4.9.0/=node_modules/@wavs/solidity/contracts/lib/eigenlayer-middleware/lib/eigenlayer-contracts/lib/openzeppelin-contracts-v4.9.0/
+openzeppelin-contracts/=node_modules/@wavs/solidity/contracts/lib/eigenlayer-middleware/lib/openzeppelin-contracts/
+zeus-templates/=node_modules/@wavs/solidity/contracts/lib/eigenlayer-middleware/lib/eigenlayer-contracts/lib/zeus-templates/

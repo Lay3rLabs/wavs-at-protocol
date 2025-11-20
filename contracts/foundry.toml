@@ -1,0 +1,17 @@
+[profile.default]
+src = "src"
+test = "test"
+script = "script"
+out = "out"
+libs = ["lib", "node_modules"]
+fs_permissions = [{ access = "read-write", path = "./" }]
+solc = "0.8.27"
+#via-ir = true
+
+optimizer = true
+optimizer_runs = 100
+
+[fmt]
+line_length = 100
+multiline_func_header = "params_first"
+number_underscore = "thousands"

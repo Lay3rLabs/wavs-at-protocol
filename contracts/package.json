@@ -1,0 +1,11 @@
+{
+  "name": "contracts",
+  "version": "1.0.0",
+  "main": "index.js",
+  "license": "MIT",
+  "dependencies": {
+    "@openzeppelin/contracts": "^5.4.0",
+    "@wavs/solidity": "^0.6.0-alpha.1",
+    "forge-std": "github:foundry-rs/forge-std#v1.9.6"
+  }
+}

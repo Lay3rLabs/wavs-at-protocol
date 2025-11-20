@@ -1,7 +1,6 @@
 name: "ipfs"
 services:
   ipfs:
-    container_name: ipfs
     image: "${COMPOSE_IPFS_DOCKER_IMAGE:-}"
     stop_signal: SIGKILL
     command: daemon --offline

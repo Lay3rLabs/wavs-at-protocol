@@ -1,0 +1,43 @@
+{
+  "name": "at-protocol-monitor",
+  "workflows": {
+    "at-protocol-workflow": {
+      "trigger": {
+        "cron": {
+          "schedule": "*/30 * * * * *",
+          "start_time": null,
+          "end_time": null
+        }
+      },
+      "component": {
+        "source": {
+          "download": {
+            "uri": "ipfs://QmS437EK4pVPzeCJqeZTE8RKjPfaXc9PYP1tzGi5VSsKfW",
+            "digest": "78e8171a072640ed1bcfa0363c42051887012f9956d4037b0985ec2836d067db"
+          }
+        },
+        "permissions": {
+          "allowed_http_hosts": "none",
+          "file_system": false,
+          "raw_sockets": false,
+          "dns_resolution": false
+        },
+        "fuel_limit": null,
+        "time_limit_seconds": null,
+        "config": {},
+        "env_keys": [
+          "WAVS_ENV_OPERATOR_TARGET_HANDLE",
+          "WAVS_ENV_OPERATOR_USERNAME"
+        ]
+      },
+      "submit": "none"
+    }
+  },
+  "status": "active",
+  "manager": {
+    "evm": {
+      "chain": "evm:31337",
+      "address": "0x0000000000000000000000000000000000000001"
+    }
+  }
+}

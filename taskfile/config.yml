@@ -35,6 +35,9 @@ vars:
   IPFS_GATEWAY_PORT: 8301
   ANVIL_BASE_PORT: 8548 # Base port for Anvil, subsequent ports will be incremented by 1 for each instance
   ANVIL_CHAIN_ID: 31337
+  LOCAL_ETHEREUM_RPC_URL: "http://localhost:8548"
+  LOCAL_DEPLOYER_PRIVATE_KEY: "{{.DEPLOYER_PRIVATE_KEY}}"
+  DEPLOYER_PRIVATE_KEY: "{{.DEPLOYER_PRIVATE_KEY}}"
 
   ACTIVE_CHAIN_COUNT:
     sh: |
