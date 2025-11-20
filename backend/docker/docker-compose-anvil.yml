@@ -1,0 +1,7 @@
+services:
+  anvil:
+    image: "${COMPOSE_FOUNDRY_DOCKER_IMAGE:-}"
+    container_name: "${COMPOSE_PROJECT_NAME:-}"
+    stop_signal: SIGKILL
+    network_mode: "host"
+    command: ["anvil ${COMPOSE_ANVIL_FORK_CMD:-} --port ${COMPOSE_ANVIL_PORT:-}"]

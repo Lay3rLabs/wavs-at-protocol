@@ -1,0 +1,59 @@
+version: "3"
+
+vars:
+  ALL_COMPONENTS: ["operator", "aggregator"]
+  ALL_CONTRACTS: []
+  COMPONENT_WITS_OPERATOR: ["wavs:operator@2.0.0"]
+  COMPONENT_WITS_AGGREGATOR: ["wavs:aggregator@2.0.0"]
+
+  REPO_ROOT:
+    # find the root directory of the repository by looking for the `.git` directory.
+    sh: git rev-parse --show-toplevel
+  ARCH:
+    sh: uname -m
+
+  BACKEND_DIR: '{{joinPath .REPO_ROOT "backend"}}'
+  WAVS_HOME_DIR: '{{joinPath .BACKEND_DIR "wavs-home"}}'
+  CHAINS_DIR: '{{joinPath .BACKEND_DIR "chains"}}'
+  DOCKER_DIR: '{{joinPath .BACKEND_DIR "docker"}}'
+  MIDDLEWARE_DIR: '{{joinPath .BACKEND_DIR "middleware"}}'
+  ARTIFACTS_PATH: '{{joinPath .REPO_ROOT "builds"}}'
+  COMPONENTS_ARTIFACTS_PATH: '{{joinPath .ARTIFACTS_PATH "components"}}'
+  CONTRACTS_ARTIFACTS_PATH: '{{joinPath .ARTIFACTS_PATH "contracts"}}'
+  CHAIN_KEY: "evm:neutron-1"
+  SERVER_ARTIFACTS_PATH: '{{joinPath .ARTIFACTS_PATH "server"}}'
+  DEPLOYMENTS_ARTIFACTS_PATH: '{{joinPath .ARTIFACTS_PATH "deployments"}}'
+  SERVER_PID_FILE: '{{joinPath .SERVER_ARTIFACTS_PATH "server.pid"}}'
+  SERVER_LOG_FILE: '{{joinPath .SERVER_ARTIFACTS_PATH "server.log"}}'
+  MIDDLEWARE_ENV_FILE: '{{joinPath .MIDDLEWARE_DIR "middleware-env"}}'
+
+  # Changing this requires a change in `packages/tests/on-chain/src/client/config.rs`
+  WAVS_BASE_PORT: 8123 # Base port for WAVS, subsequent ports will be incremented by 1 for each instance
+  # Changing this requires a change in `packages/tests/on-chain/src/client/config.rs`
+  WAVS_AGGREGATOR_PORT: 8200
+  WAVS_AGGREGATOR_ENDPOINT: "http://localhost:{{.WAVS_AGGREGATOR_PORT}}"
+  IPFS_API_PORT: 8300
+  IPFS_GATEWAY_PORT: 8301
+  ANVIL_BASE_PORT: 8548 # Base port for Anvil, subsequent ports will be incremented by 1 for each instance
+  ANVIL_CHAIN_ID: 31337
+
+  ACTIVE_CHAIN_COUNT:
+    sh: |
+      docker ps --format '{{"{{"}}.Names{{"}}"}}' | grep 'anvil-' | wc -l | xargs
+  ACTIVE_WAVS_COUNT:
+    sh: |
+      docker ps --format '{{"{{"}}.Names{{"}}"}}' | grep 'wavs-operator-' | wc -l | xargs
+
+  DOCKER_SUDO:
+    sh: |
+      if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
+        echo ""
+      else
+        echo "sudo"
+      fi
+  HEALTH_CHECK_TIMEOUT: 5 # seconds to wait for service health checks
+  FOUNDRY_DOCKER_IMAGE: "ghcr.io/foundry-rs/foundry:latest"
+  WAVS_DOCKER_IMAGE: 'ghcr.io/lay3rlabs/wavs:2.0.0-rc.5{{if eq .ARCH "arm64"}}-arm64{{end}}'
+  JAEGER_DOCKER_IMAGE: "jaegertracing/jaeger:2.5.0"
+  PROMETHEUS_DOCKER_IMAGE: "prom/prometheus:v3.3.0"
+  IPFS_DOCKER_IMAGE: "ipfs/kubo:v0.38.1"

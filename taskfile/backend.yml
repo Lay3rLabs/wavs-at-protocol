@@ -1,0 +1,575 @@
+version: "3"
+
+includes:
+  config:
+    taskfile: ./config.yml
+    flatten: true
+env:
+  # avoid namespace conflicts with other env vars
+  # see https://github.com/go-task/task/issues/1038
+  COMPOSE_FOUNDRY_DOCKER_IMAGE: "{{.FOUNDRY_DOCKER_IMAGE}}"
+  COMPOSE_WAVS_DOCKER_IMAGE: "{{.WAVS_DOCKER_IMAGE}}"
+  COMPOSE_JAEGER_DOCKER_IMAGE: "{{.JAEGER_DOCKER_IMAGE}}"
+  COMPOSE_PROMETHEUS_DOCKER_IMAGE: "{{.PROMETHEUS_DOCKER_IMAGE}}"
+  COMPOSE_IPFS_DOCKER_IMAGE: "{{.IPFS_DOCKER_IMAGE}}"
+  COMPOSE_WAVS_HOME: "{{.WAVS_HOME_DIR}}"
+  COMPOSE_IPFS_GATEWAY_PORT: "{{.IPFS_GATEWAY_PORT}}"
+  COMPOSE_IPFS_API_PORT: "{{.IPFS_API_PORT}}"
+
+tasks:
+  start-all:
+    vars:
+      OPERATORS: '{{.OPERATORS | default "1"}}'
+      CHAINS: '{{.CHAINS | default "1"}}'
+    deps:
+      - task: start-ipfs
+      - task: start-chains
+        vars:
+          CHAINS: "{{.CHAINS}}"
+      - task: start-wavs-aggregator
+      - task: start-wavs
+        VARS: { OPERATORS: "{{.OPERATORS}}" }
+    cmds:
+      - task: configure-local-chains
+        vars:
+          CHAINS: "{{.CHAINS}}"
+          OPERATORS: "{{.OPERATORS}}"
+
+  stop-all:
+    deps: [stop-wavs, stop-chains, stop-ipfs]
+
+  ###################################################################
+  ######################## IPFS #####################################
+  ###################################################################
+
+  start-ipfs:
+    preconditions:
+      - test -f "{{.DOCKER_DIR}}/ipfs.yml"
+      - sh: "command -v docker"
+        msg: "Docker is required but not installed"
+    # Pull the latest images before starting
+    deps: [docker-pull-ipfs]
+    cmds:
+      - |
+        echo "Starting IPFS node with API on port {{.IPFS_API_PORT}} and Gateway on port {{.IPFS_GATEWAY_PORT}}"
+      - |
+        {{.DOCKER_SUDO}} docker compose --file "{{.DOCKER_DIR}}/ipfs.yml" up --force-recreate -d
+
+  docker-pull-ipfs:
+    internal: true
+    cmds:
+      - |
+        {{.DOCKER_SUDO}} docker compose --file "{{.DOCKER_DIR}}/ipfs.yml" pull
+
+  stop-ipfs:
+    cmds:
+      - echo "Stopping IPFS"
+      - |
+        {{.DOCKER_SUDO}} docker compose --file "{{.DOCKER_DIR}}/ipfs.yml" down --remove-orphans --volumes
+
+  ###################################################################
+  ######################## CHAINS ###################################
+  ###################################################################
+
+  start-chains:
+    desc: "Start Anvil blockchain instances for local development"
+    status:
+      - '[ "{{.DEPLOY_ENV}}" != "LOCAL" ]'
+    preconditions:
+      - test -f "{{.DOCKER_DIR}}/docker-compose-anvil.yml"
+      - sh: "command -v docker"
+        msg: "Docker is required but not installed"
+    requires:
+      vars: [CHAINS]
+    # Pull the latest images before starting
+    deps: [docker-pull-chains]
+    cmds:
+      - task: start-chains-inner
+        vars:
+          CHAINS: "{{.CHAINS}}"
+
+  start-chains-inner:
+    internal: true
+    vars:
+      CHAIN_RANGE:
+        sh: seq 1 {{.CHAINS}}
+    requires:
+      vars: [CHAINS]
+    deps:
+      # All of these are started in parallel
+      - for: { var: CHAIN_RANGE }
+        task: start-chain-{{.ITEM}}
+
+  start-chain-*:
+    internal: true
+    vars:
+      CHAIN_NUMBER: "{{index .MATCH 0}}"
+      ANVIL_PORT:
+        sh: task backend:get-anvil-port-{{.CHAIN_NUMBER}}
+    deps:
+      - task: docker-start-chain-{{index .MATCH 0}}
+    cmds:
+      # Wait for the Anvil chain to be up and running
+      # The deps here will ensure that the docker-start-chain-* task is run first
+      - |
+        for ((i=0; i<{{.HEALTH_CHECK_TIMEOUT}}; i++)); do
+          if nc -z 127.0.0.1 {{.ANVIL_PORT}}; then
+            break
+          fi
+          echo "Waiting for Anvil chain #{{.CHAIN_NUMBER}} to start on port {{.ANVIL_PORT}}..."
+          sleep 1
+        done
+        if ! nc -z 127.0.0.1 {{.ANVIL_PORT}}; then
+          echo "Anvil did not start after {{.HEALTH_CHECK_TIMEOUT}} seconds"
+          exit 1
+        fi
+      - |
+        echo "Anvil chain #{{.CHAIN_NUMBER}} is up!"
+
+  docker-start-chain-*:
+    internal: true
+    vars:
+      CHAIN_NUMBER: "{{index .MATCH 0}}"
+    env:
+      COMPOSE_PROJECT_NAME: "anvil-{{.CHAIN_NUMBER}}"
+      COMPOSE_ANVIL_PORT:
+        sh: task backend:get-anvil-port-{{.CHAIN_NUMBER}}
+    cmds:
+      - cd "{{.DOCKER_DIR}}" && {{.DOCKER_SUDO}} docker compose --file docker-compose-anvil.yml up --force-recreate -d
+
+  docker-pull-chains:
+    status:
+      - '[ "{{.DEPLOY_ENV}}" != "LOCAL" ]'
+    internal: true
+    cmds:
+      - cd "{{.DOCKER_DIR}}" && {{.DOCKER_SUDO}} docker compose --file docker-compose-anvil.yml pull
+
+  stop-chains:
+    desc: "Stop all running Anvil blockchain instances"
+    vars:
+      ACTIVE_CHAINS:
+        sh: seq 1 {{.ACTIVE_CHAIN_COUNT}}
+    deps:
+      - for: { var: ACTIVE_CHAINS }
+        task: stop-chain-{{.ITEM}}
+
+  stop-chain-*:
+    internal: true
+    vars:
+      CHAIN_NUMBER: "{{index .MATCH 0}}"
+    cmds:
+      - cd "{{.DOCKER_DIR}}" && {{.DOCKER_SUDO}} docker compose --project-name anvil-{{.CHAIN_NUMBER}} --file docker-compose-anvil.yml down --remove-orphans --volumes
+
+  ###################################################################
+  ##################### CHAIN CONFIGURATION ##########################
+  ###################################################################
+  # Only for local evm instances
+  # Eventually need to refactor entire codebase to allow for local <=> testnet
+  # Since everything is heavily dependent on DEPLOY_ENV atm
+  configure-local-chains:
+    status:
+      - '[ "{{.DEPLOY_ENV}}" != "LOCAL" ]'
+    desc: "Configure chains across all active WAVS operators"
+    requires:
+      vars: [CHAINS, OPERATORS]
+    vars:
+      CHAIN_RANGE:
+        sh: seq 1 {{.CHAINS}}
+    deps:
+      - for: { var: CHAIN_RANGE }
+        task: configure-local-evm-chain-{{.ITEM}}
+        vars:
+          OPERATORS: "{{.OPERATORS}}"
+
+  configure-local-evm-chain-*:
+    desc: "Configure a single chain across all active WAVS operators"
+    requires:
+      vars: [CHAIN_NUMBER, OPERATORS]
+    vars:
+      CHAIN_NUMBER: "{{index .MATCH 0}}"
+      CHAIN_NAME:
+        sh: task backend:get-local-chain-name-{{.CHAIN_NUMBER}}
+      RPC_URL:
+        sh: task backend:get-local-evm-rpc-url-{{.CHAIN_NUMBER}}
+      WS_ENDPOINT:
+        sh: task backend:get-local-evm-ws-url-{{.CHAIN_NUMBER}}
+      WAVS_RANGE:
+        sh: seq 1 {{.OPERATORS}}
+      POLL_INTERVAL_MS: "{{.POLL_INTERVAL_MS | default 7000}}"
+    deps:
+      - for: { var: WAVS_RANGE }
+        task: add-evm-chain
+        vars:
+          ENDPOINT:
+            sh: task backend:get-wavs-endpoint-{{.ITEM}}
+          CHAIN_NAME: "{{.CHAIN_NAME}}"
+          HTTP_ENDPOINT: "{{.RPC_URL}}"
+          WS_ENDPOINT: "{{.WS_ENDPOINT}}"
+          POLL_INTERVAL_MS: "{{.POLL_INTERVAL_MS}}"
+      - task: add-evm-chain
+        vars:
+          ENDPOINT: "{{.WAVS_AGGREGATOR_ENDPOINT}}"
+          CHAIN_NAME: "{{.CHAIN_NAME}}"
+          HTTP_ENDPOINT: "{{.RPC_URL}}"
+          WS_ENDPOINT: "{{.WS_ENDPOINT}}"
+          POLL_INTERVAL_MS: "{{.POLL_INTERVAL_MS}}"
+
+  add-evm-chain:
+    desc: "Add a new EVM chain to WAVS via POST /dev/chains endpoint"
+    requires:
+      vars: [ENDPOINT, NAMESPACE, CHAIN_NAME]
+    vars:
+      HTTP_ENDPOINT: "{{.HTTP_ENDPOINT}}"
+      NAMESPACE: '{{ index (.CHAIN_NAME | splitList ":") 0 }}'
+      CHAIN_ID: '{{ index (.CHAIN_NAME | splitList ":") 1 }}'
+      WS_ENDPOINT: "{{.WS_ENDPOINT}}"
+      FAUCET_ENDPOINT: "{{.FAUCET_ENDPOINT}}"
+      POLL_INTERVAL_MS: "{{.POLL_INTERVAL_MS}}"
+    preconditions:
+      - sh: "command -v curl"
+        msg: "curl is required but not installed"
+    cmds:
+      - >
+        curl --fail-with-body -X POST "{{.ENDPOINT}}/dev/chains" \
+          -H "Content-Type: application/json" \
+          -d '{
+            "chain": "{{.NAMESPACE}}:{{.CHAIN_ID}}",
+            "config": {
+              "type": "evm",
+              "chain_id": "{{.CHAIN_ID}}"
+              {{- if .WS_ENDPOINT}},
+              "ws_endpoints": ["{{.WS_ENDPOINT}}"]
+              {{- end}}
+              {{- if .HTTP_ENDPOINT}},
+              "http_endpoint": "{{.HTTP_ENDPOINT}}"
+              {{- end}}
+              {{- if .FAUCET_ENDPOINT}},
+              "faucet_endpoint": "{{.FAUCET_ENDPOINT}}"
+              {{- end}}
+              {{- if .POLL_INTERVAL_MS}},
+              "poll_interval_ms": {{.POLL_INTERVAL_MS}}
+              {{- end}}
+            }
+          }'
+
+  ###################################################################
+  ######################## WAVS #####################################
+  ###################################################################
+
+  start-wavs:
+    desc: "Start WAVS operator instances, aggregator, and telemetry"
+    preconditions:
+      - sh: "command -v docker"
+        msg: "Docker is required but not installed"
+    # Pull the latest images before starting
+    deps: [docker-pull-wavs, docker-pull-wavs-telemetry]
+    cmds:
+      - task: start-wavs-operator-inner
+        # Optional - pass this in, or 1 by default
+        vars:
+          OPERATORS: '{{.OPERATORS | default "1"}}'
+
+  docker-pull-wavs:
+    internal: true
+    cmds:
+      - |
+        {{.DOCKER_SUDO}} docker compose --file "{{.DOCKER_DIR}}/wavs-aggregator.yml" pull
+        {{.DOCKER_SUDO}} docker compose --file "{{.DOCKER_DIR}}/wavs-operator.yml" pull
+
+  stop-wavs:
+    desc: "Stop all WAVS instances, aggregator, and telemetry"
+    cmds:
+      - task: stop-wavs-operators
+      - task: stop-wavs-aggregator
+      - task: stop-wavs-telemetry
+
+  start-wavs-operator-inner:
+    internal: true
+    vars:
+      OPERATORS_RANGE:
+        sh: seq 1 {{.OPERATORS}}
+    requires:
+      vars: [OPERATORS]
+    deps:
+      - task: start-wavs-telemetry
+      - for: { var: OPERATORS_RANGE }
+        task: start-wavs-operator-{{.ITEM}}
+
+  start-wavs-aggregator:
+    deps:
+      - task: docker-start-wavs-aggregator
+    cmds:
+      # Wait for WAVS Aggregator to be up and running
+      - |
+        for ((i=0; i<{{.HEALTH_CHECK_TIMEOUT}}; i++)); do
+          if nc -z 127.0.0.1 {{.WAVS_AGGREGATOR_PORT}}; then
+            break
+          fi
+          echo "Waiting for Aggregator to start on port {{.WAVS_AGGREGATOR_PORT}}..."
+          sleep 1
+        done
+        if ! nc -z 127.0.0.1 {{.WAVS_AGGREGATOR_PORT}}; then
+          echo "Aggregator did not start after {{.HEALTH_CHECK_TIMEOUT}} seconds"
+          exit 1
+        fi
+      - echo "Aggregator is up!"
+
+  start-wavs-operator-*:
+    vars:
+      WAVS_INSTANCE: "{{index .MATCH 0}}"
+      WAVS_PORT:
+        sh: task backend:get-wavs-operator-port-{{.WAVS_INSTANCE}}
+    deps:
+      - task: docker-start-wavs-operator-{{.WAVS_INSTANCE}}
+    cmds:
+      # Wait for WAVS instance to be up and running
+      - |
+        for ((i=0; i<{{.HEALTH_CHECK_TIMEOUT}}; i++)); do
+          if nc -z 127.0.0.1 {{.WAVS_PORT}}; then
+            break
+          fi
+          echo "Waiting for WAVS #{{.WAVS_INSTANCE}} to start on port {{.WAVS_PORT}}..."
+          sleep 1
+        done
+        if ! nc -z 127.0.0.1 {{.WAVS_PORT}}; then
+          echo "WAVS #{{.WAVS_INSTANCE}} did not start after {{.HEALTH_CHECK_TIMEOUT}} seconds"
+          exit 1
+        fi
+      - |
+        echo "WAVS #{{.WAVS_INSTANCE}} is up!"
+
+  docker-start-wavs-aggregator:
+    internal: true
+    env:
+      COMPOSE_WAVS_AGGREGATOR_PORT: "{{.WAVS_AGGREGATOR_PORT}}"
+      WAVS_AGGREGATOR_CREDENTIAL:
+        sh: task backend:get-wavs-aggregator-credential
+    preconditions:
+      - sh: test -n "${WAVS_AGGREGATOR_CREDENTIAL}"
+        msg: "WAVS_AGGREGATOR_CREDENTIAL environment variable is not set"
+    cmds:
+      - echo "Starting WAVS Aggregator on port {{.WAVS_AGGREGATOR_PORT}}"
+      - |
+        {{.DOCKER_SUDO}} docker compose --file "{{.DOCKER_DIR}}/wavs-aggregator.yml" up --force-recreate -d
+
+  docker-start-wavs-operator-*:
+    internal: true
+    vars:
+      WAVS_INSTANCE: "{{index .MATCH 0}}"
+    env:
+      COMPOSE_PROJECT_NAME: "wavs-operator-{{.WAVS_INSTANCE}}"
+      COMPOSE_WAVS_PORT:
+        sh: task backend:get-wavs-operator-port-{{.WAVS_INSTANCE}}
+      WAVS_OPERATOR_MNEMONIC:
+        sh: task backend:get-wavs-operator-mnemonic-{{.WAVS_INSTANCE}}
+      WAVS_LOG_LEVEL: '{{.RUST_LOG | default "info"}}'
+    preconditions:
+      - sh: test -n "${WAVS_OPERATOR_MNEMONIC}"
+        msg: "WAVS_OPERATOR_MNEMONIC environment variable is not set for instance {{.WAVS_INSTANCE}}"
+    cmds:
+      - |
+        echo "Starting WAVS #{{.WAVS_INSTANCE}} on port $COMPOSE_WAVS_PORT"
+      - |
+        {{.DOCKER_SUDO}} docker compose --file "{{.DOCKER_DIR}}/wavs-operator.yml" up --force-recreate -d
+
+  stop-wavs-aggregator:
+    internal: true
+    desc: "Stop WAVS aggregator service"
+    cmds:
+      - echo "Stopping WAVS Aggregator"
+      - |
+        {{.DOCKER_SUDO}} docker compose --file "{{.DOCKER_DIR}}/wavs-aggregator.yml" down --remove-orphans --volumes
+
+  stop-wavs-operators:
+    desc: "Stop all WAVS operator instances"
+    cmds:
+      - |
+        # Get container names - these are also the project names
+        containers=$(docker ps -a --filter "name=^wavs-operator" --format "{{`{{.Names}}`}}")
+        if [ -n "$containers" ]; then
+          for project_name in $containers; do
+            echo "Stopping compose project: $project_name"
+            {{.DOCKER_SUDO}} docker compose --project-name "$project_name" --file "{{.DOCKER_DIR}}/wavs-operator.yml" down --remove-orphans --volumes
+          done
+        else
+          echo "No WAVS operator containers found"
+        fi
+
+  # HELPERS
+  get-anvil-port-*:
+    desc: "Get the Anvil port for a chain number"
+    vars:
+      CHAIN_NUMBER: "{{index .MATCH 0}}"
+      # We use 1 as the CHAIN_NUMBER, so subtract 1 to keep the base port the same
+      ANVIL_PORT: "{{sub (add .ANVIL_BASE_PORT (atoi .CHAIN_NUMBER)) 1}}"
+    cmds:
+      - echo "{{.ANVIL_PORT}}"
+
+  get-evm-rpc-url-*:
+    desc: "Get the RPC URL for a chain number"
+    vars:
+      CHAIN_NUMBER: "{{index .MATCH 0}}"
+    cmds:
+      - |
+        case "{{.DEPLOY_ENV}}" in
+          "TESTNET")
+            task -s backend:get-testnet-evm-rpc-url-{{.CHAIN_NUMBER}}
+            ;;
+          *)
+            task -s backend:get-local-evm-rpc-url-{{.CHAIN_NUMBER}}
+            ;;
+        esac
+
+  get-testnet-evm-rpc-url-*:
+    desc: "Get the testnet RPC URL for a chain number with bounds checking"
+    vars:
+      CHAIN_NUMBER: "{{index .MATCH 0}}"
+      RPC_URL: "{{index .TESTNET_EVM_RPC_URLS (sub (atoi .CHAIN_NUMBER) 1)}}"
+    cmds:
+      - |
+        if [ -z "{{.RPC_URL}}" ]; then
+          echo "Error: TESTNET_EVM_RPC_URLS[{{.CHAIN_NUMBER}}] is empty or not configured" >&2
+          exit 1
+        fi
+        echo "{{.RPC_URL}}"
+
+  get-local-evm-rpc-url-*:
+    desc: "Get the local Anvil RPC URL for a chain number"
+    vars:
+      CHAIN_NUMBER: "{{index .MATCH 0}}"
+      ANVIL_PORT:
+        sh: task -s backend:get-anvil-port-{{.CHAIN_NUMBER}}
+    cmds:
+      - echo "http://localhost:{{.ANVIL_PORT}}"
+
+  get-local-evm-ws-url-*:
+    desc: "Get the local Anvil WebSocket URL for a chain number"
+    vars:
+      CHAIN_NUMBER: "{{index .MATCH 0}}"
+      ANVIL_PORT:
+        sh: task -s backend:get-anvil-port-{{.CHAIN_NUMBER}}
+    cmds:
+      - echo "ws://localhost:{{.ANVIL_PORT}}"
+
+  get-chain-name-*:
+    desc: "Get the chain name for a chain number"
+    vars:
+      CHAIN_NUMBER: "{{index .MATCH 0}}"
+    cmds:
+      - |
+        case "{{.DEPLOY_ENV}}" in
+          "TESTNET")
+            task -s backend:get-testnet-chain-name-{{.CHAIN_NUMBER}}
+            ;;
+          *)
+            task -s backend:get-local-chain-name-{{.CHAIN_NUMBER}}
+            ;;
+        esac
+
+  get-testnet-chain-name-*:
+    desc: "Get the testnet chain name for a chain number with bounds checking"
+    vars:
+      CHAIN_NUMBER: "{{index .MATCH 0}}"
+      CHAIN_NAME: "{{index .TESTNET_EVM_CHAIN_NAMES (sub (atoi .CHAIN_NUMBER) 1)}}"
+    cmds:
+      - |
+        if [ -z "{{.CHAIN_NAME}}" ]; then
+          echo "Error: TESTNET_EVM_CHAIN_NAMES[{{.CHAIN_NUMBER}}] is empty or not configured" >&2
+          exit 1
+        fi
+        echo "{{.CHAIN_NAME}}"
+
+  get-local-chain-name-*:
+    desc: "Get the local chain name for a chain number"
+    vars:
+      CHAIN_NUMBER: "{{index .MATCH 0}}"
+    cmds:
+      - |
+        echo "evm:{{(add .ANVIL_CHAIN_ID (sub (atoi .CHAIN_NUMBER) 1))}}"
+
+  get-wavs-endpoint-*:
+    desc: "Get the wavs endpoint for an instance"
+    vars:
+      WAVS_INSTANCE: "{{sub (index .MATCH 0) 1}}"
+    cmds:
+      - echo "http://localhost:{{add .WAVS_BASE_PORT .WAVS_INSTANCE}}"
+
+  get-wavs-operator-port-*:
+    desc: "Get the WAVS port for a wavs number"
+    vars:
+      WAVS_INSTANCE: "{{index .MATCH 0}}"
+      # We use 1 as the WAVS_INSTANCE, so subtract 1 to keep the base port the same
+      WAVS_PORT: "{{sub (add .WAVS_BASE_PORT (atoi .WAVS_INSTANCE)) 1}}"
+    cmds:
+      - echo "{{.WAVS_PORT}}"
+
+  get-wavs-operator-mnemonic-*:
+    desc: "Get the WAVS submission mnemonic for a wavs instance number"
+    vars:
+      WAVS_INSTANCE: "{{index .MATCH 0}}"
+      ENV_VAR_NAME: "WAVS_OPERATOR_MNEMONIC_{{.WAVS_INSTANCE}}"
+    cmds:
+      - echo "${{.ENV_VAR_NAME}}"
+
+  get-wavs-operator-address-*:
+    vars:
+      WAVS_INSTANCE: "{{index .MATCH 0}}"
+      MNEMONIC:
+        sh: task backend:get-wavs-operator-mnemonic-{{.WAVS_INSTANCE}}
+    cmds:
+      - cast wallet address --mnemonic "{{.MNEMONIC}}"
+
+  # Shortcut here for getting signing key as opposed to querying WAVS
+  get-wavs-operator-signing-key-*:
+    vars:
+      WAVS_INSTANCE: "{{index .MATCH 0}}"
+      MNEMONIC:
+        sh: task backend:get-wavs-operator-mnemonic-{{.WAVS_INSTANCE}}
+    cmds:
+      - cast wallet address --mnemonic "{{.MNEMONIC}}" --mnemonic-index 1
+
+  get-wavs-aggregator-credential:
+    desc: "Get the WAVS submission credential for the aggregator"
+    vars:
+      ENV_VAR_NAME: "WAVS_AGGREGATOR_CREDENTIAL"
+    cmds:
+      - echo "${{.ENV_VAR_NAME}}"
+
+  docker-pull-wavs-telemetry:
+    internal: true
+    cmds:
+      - |
+        {{.DOCKER_SUDO}} docker compose --file "{{.DOCKER_DIR}}/wavs-telemetry.yml" pull
+
+  start-wavs-telemetry:
+    deps: [docker-start-wavs-telemetry]
+    cmds:
+      # Wait for Jaeger and Prometheus to be up and running
+      # the deps here will ensure that the docker-start-telemetry task is run first
+      - |
+        while ! nc -z localhost 16686; do
+          echo "Waiting for Jaeger to start on port 16686..."
+          sleep 1
+        done
+      - echo "Jaeger is up and running!"
+      - |
+        while ! nc -z localhost 9090; do
+          echo "Waiting for Prometheus to start on port 9090..."
+          sleep 1
+        done
+      - echo "Prometheus is up and running!"
+
+  docker-start-wavs-telemetry:
+    internal: true
+    cmds:
+      - echo "Starting Telemetry"
+      - |
+        {{.DOCKER_SUDO}} docker compose --file "{{.DOCKER_DIR}}/wavs-telemetry.yml" up --force-recreate -d
+
+  stop-wavs-telemetry:
+    internal: true
+    desc: "Stop telemetry services"
+    cmds:
+      - echo "Stopping Telemetry"
+      - |
+        {{.DOCKER_SUDO}} docker compose --file "{{.DOCKER_DIR}}/wavs-telemetry.yml" down --remove-orphans --volumes
