@@ -7,7 +7,7 @@ edition = "2021"
 version = "0.0.1"
 license = "GPL-3.0-or-later"
 authors = ["Layer Labs (Cayman)"]
-repository = "https://github.com/Lay3rLabs/wavs-ai-trader.git"
+repository = "https://github.com/Lay3rLabs/wavs-at-protocol.git"
 rust-version = "1.86.0"
 
 [profile.release]
