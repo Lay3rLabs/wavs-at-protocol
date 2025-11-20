@@ -33,12 +33,16 @@ pub struct PostRecord {
 
 #[derive(Debug, Deserialize)]
 pub struct ReplyRef {
+    /// immediate post being replied to
     pub parent: PostRef,
+    /// original post in the thread
     pub root: PostRef,
 }
 
 #[derive(Debug, Deserialize)]
 pub struct PostRef {
+    /// at://did:plc:xxx/app.bsky.feed.post/yyy
     pub uri: String,
+    /// content identifier
     pub cid: String,
 }
