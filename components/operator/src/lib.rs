@@ -26,11 +26,11 @@ struct Component;
 
 impl Guest for Component {
     fn run(action: TriggerAction) -> std::result::Result<Vec<WasmResponse>, String> {
-        let username =
-            host::config_var("username").ok_or("No AT Protocol username provided".to_string())?;
+        let username = std::env::var("WAVS_ENV_OPERATOR_USERNAME")
+            .map_err(|_| "No AT Protocol username provided (set WAVS_ENV_OPERATOR_USERNAME)".to_string())?;
 
-        let target_handle = host::config_var("target_handle")
-            .ok_or("No target_handle provided (e.g., wavs.bsky.social)".to_string())?;
+        let target_handle = std::env::var("WAVS_ENV_OPERATOR_TARGET_HANDLE")
+            .map_err(|_| "No target_handle provided (set WAVS_ENV_OPERATOR_TARGET_HANDLE)".to_string())?;
 
         match action.data {
             TriggerData::Cron(TriggerDataCron { trigger_time: _ }) => {
