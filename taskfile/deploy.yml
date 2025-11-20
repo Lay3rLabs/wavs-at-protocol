@@ -1,0 +1,25 @@
+version: "3"
+
+includes:
+  config:
+    taskfile: ./config.yml
+    flatten: true
+
+tasks:
+  clean:
+    cmds:
+      - rm -rf "{{.DEPLOYMENTS_ARTIFACTS_PATH}}"
+
+  all:
+    cmds:
+      - task: deploy-poa-middleware
+
+  deploy-poa-middleware:
+    desc: "Deploy POA middleware"
+    dir: contracts
+    cmds:
+      - |
+        forge script script/DeployPOAMiddleware.s.sol:DeployPOAMiddleware \
+          --rpc-url ${LOCAL_ETHEREUM_RPC_URL} \
+          --private-key ${LOCAL_DEPLOYER_PRIVATE_KEY} \
+          --broadcast

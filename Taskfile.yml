@@ -5,6 +5,7 @@ dotenv: [".env"]
 includes:
   components: ./taskfile/components.yml
   backend: ./taskfile/backend.yml
+  deploy: ./taskfile/deploy.yml
 
 tasks:
   default:
