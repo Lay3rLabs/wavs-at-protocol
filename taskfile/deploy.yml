@@ -12,7 +12,44 @@ tasks:
 
   all:
     cmds:
+      - task: upload-components
       - task: deploy-poa-middleware
+
+  upload-component:
+    desc: "Upload a single component to IPFS"
+    requires:
+      vars: [COMPONENT]
+    vars:
+      IPFS_API_URL: "http://localhost:{{.IPFS_API_PORT}}"
+      COMPONENT_WASM: "{{.COMPONENTS_ARTIFACTS_PATH}}/wavs_at_protocol_{{.COMPONENT}}.wasm"
+      OUTPUT_FILE: "{{.DEPLOYMENTS_ARTIFACTS_PATH}}/{{.COMPONENT}}-cid.json"
+    preconditions:
+      - test -f "{{.COMPONENT_WASM}}"
+    cmds:
+      - echo "📤 Uploading {{.COMPONENT}} to IPFS..."
+      - mkdir -p "{{.DEPLOYMENTS_ARTIFACTS_PATH}}"
+      - |
+        CID=$(curl -s -X POST "{{.IPFS_API_URL}}/api/v0/add?pin=true" \
+          -F file=@{{.COMPONENT_WASM}} | jq -r '.Hash')
+
+        if [ -z "$CID" ] || [ "$CID" = "null" ]; then
+          echo "❌ Failed to upload component to IPFS"
+          exit 1
+        fi
+
+        echo "Component CID: $CID"
+        echo "{\"cid\":\"$CID\",\"ipfs_url\":\"ipfs://$CID\",\"gateway_url\":\"http://localhost:{{.IPFS_GATEWAY_PORT}}/ipfs/$CID\"}" > "{{.OUTPUT_FILE}}"
+      - echo "✅ Component uploaded - {{.COMPONENT}}-cid.json"
+
+  upload-components:
+    desc: "Upload all components (operator, aggregator) to IPFS"
+    cmds:
+      - task: upload-component
+        vars:
+          COMPONENT: operator
+      - task: upload-component
+        vars:
+          COMPONENT: aggregator
 
   deploy-poa-middleware:
     desc: "Deploy POA middleware"
@@ -23,3 +60,19 @@ tasks:
           --rpc-url ${LOCAL_ETHEREUM_RPC_URL} \
           --private-key ${LOCAL_DEPLOYER_PRIVATE_KEY} \
           --broadcast
+
+  set-service-uri:
+    desc: "Set service URI on POA middleware"
+    vars:
+      SERVICE_CID:
+        sh: jq -r '.cid' {{.DEPLOYMENTS_ARTIFACTS_PATH}}/operator-cid.json
+      POA_SERVICE_MANAGER:
+        sh: jq -r '.addresses.POAStakeRegistry' contracts/deployments/poa-ecdsa/poa_deploy.json
+    cmds:
+      - echo "🔗 Setting service URI on POA middleware..."
+      - |
+        cast send "{{.POA_SERVICE_MANAGER}}" \
+          'setServiceURI(string)' \
+          "ipfs://{{.SERVICE_CID}}" \
+          --rpc-url ${LOCAL_ETHEREUM_RPC_URL} \
+          --private-key ${LOCAL_DEPLOYER_PRIVATE_KEY}
