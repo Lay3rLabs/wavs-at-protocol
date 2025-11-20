@@ -1,9 +1,9 @@
-mod at_protocol_user_client;
+mod at_protocol;
 
 use wstd::runtime::block_on;
 
 use crate::{
-    at_protocol_user_client::AtProtocolUserClient,
+    at_protocol::AtProtocolUserClient,
     host::LogLevel,
     wasi::keyvalue::store::{self, Bucket},
     wavs::{operator::input::TriggerData, types::events::TriggerDataCron},

@@ -1,34 +1,8 @@
-use serde::Deserialize;
 use wavs_wasi_utils::http::{fetch_json, http_request_get};
 
-#[derive(Debug, Deserialize)]
-struct ResolveHandleResponse {
-    did: String,
-}
-
-#[derive(Debug, Deserialize)]
-pub struct AuthorFeedResponse {
-    pub feed: Vec<Post>,
-}
-
-#[derive(Debug, Deserialize)]
-pub struct Post {
-    pub uri: String,
-    pub author: Author,
-    pub record: PostRecord,
-}
-
-#[derive(Debug, Deserialize)]
-pub struct Author {
-    pub did: String,
-    pub handle: String,
-}
-
-#[derive(Debug, Deserialize)]
-pub struct PostRecord {
-    pub text: String,
-    pub created_at: String,
-}
+use crate::at_protocol::types::{
+    AuthorFeedResponse, Post, ResolveHandleResponse,
+};
 
 pub struct AtProtocolUserClient {
     // Username we are reading from
