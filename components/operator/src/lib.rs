@@ -29,6 +29,9 @@ impl Guest for Component {
         let username =
             host::config_var("username").ok_or("No AT Protocol username provided".to_string())?;
 
+        let target_handle = host::config_var("target_handle")
+            .ok_or("No target_handle provided (e.g., wavs.bsky.social)".to_string())?;
+
         match action.data {
             TriggerData::Cron(TriggerDataCron { trigger_time: _ }) => {
                 let client = AtProtocolUserClient::new(username);
@@ -36,6 +39,7 @@ impl Guest for Component {
                 block_on(async move {
                     generate_payload(
                         client,
+                        target_handle,
                         store::open(DID_KEY).map_err(|e| e.to_string())?,
                         store::open(POSTS_KEY).map_err(|e| e.to_string())?,
                     )
@@ -50,16 +54,16 @@ impl Guest for Component {
 
 pub async fn generate_payload(
     client: AtProtocolUserClient,
+    target_handle: String,
     did_bucket: Bucket,
     posts_bucket: Bucket,
 ) -> anyhow::Result<Vec<WasmResponse>> {
+    // resolve the monitoring username to DID
     let did = if let Some(cached_did) = did_bucket.get(client.username())? {
         String::from_utf8(cached_did)?
     } else {
         let did = client.fetch_did().await?;
-
         did_bucket.set(client.username(), did.as_bytes())?;
-
         did
     };
     host::log(
@@ -67,18 +71,51 @@ pub async fn generate_payload(
         &format!("Resolved username {} to DID {did}", client.username()),
     );
 
+    // resolve the target handle (@wavs) to DID
+    let target_did = if let Some(cached_target_did) = did_bucket.get(&target_handle)? {
+        String::from_utf8(cached_target_did)?
+    } else {
+        let target_client = AtProtocolUserClient::new(target_handle.clone());
+        let target_did = target_client.fetch_did().await?;
+        did_bucket.set(&target_handle, target_did.as_bytes())?;
+        target_did
+    };
+    host::log(
+        LogLevel::Info,
+        &format!(
+            "Resolved target handle {} to DID {target_did}",
+            target_handle
+        ),
+    );
+
     let posts = client.fetch_posts(&did).await?;
 
     let responses = vec![];
     for post in posts {
-        if !posts_bucket.exists(&post.uri)? {
-            posts_bucket.set(&post.uri, &[])?;
-            host::log(
-                LogLevel::Info,
-                &format!("New post {}: {}", post.uri, post.record.text),
-            );
+        // if this a reply (we don't want all the posts)
+        if let Some(reply_ref) = &post.record.reply {
+            // extract the DID from the parent URI (at://did:plc:xxx/app.bsky.feed.post/yyy)
+            if let Some(parent_did) = reply_ref.parent.uri.split('/').nth(2) {
+                // is this post a reply to the target account (@wavs)
+                if parent_did == target_did {
+                    if !posts_bucket.exists(&post.uri)? {
+                        posts_bucket.set(&post.uri, &[])?;
 
-            // TODO: generate payload and response data
+                        // extract post id from uri (only last segment)
+                        let post_id = post.uri.split('/').last().unwrap_or(&post.uri);
+
+                        host::log(
+                            LogLevel::Info,
+                            &format!(
+                                "New reply from {} - Post ID: {} - Content: {}",
+                                post.author.handle, post_id, post.record.text
+                            ),
+                        );
+
+                        // TODO: generate payload and response data
+                    }
+                }
+            }
         }
     }
 

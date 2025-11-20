@@ -1,8 +1,6 @@
 use wavs_wasi_utils::http::{fetch_json, http_request_get};
 
-use crate::at_protocol::types::{
-    AuthorFeedResponse, Post, ResolveHandleResponse,
-};
+use crate::at_protocol::types::{AuthorFeedResponse, Post, ResolveHandleResponse};
 
 pub struct AtProtocolUserClient {
     // Username we are reading from
