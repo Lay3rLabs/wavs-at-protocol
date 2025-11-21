@@ -46,9 +46,9 @@ impl AtProtocolClient {
 
     /// Fetch posts for a given DID
     /// Returns a list of posts with their content, author info, and metadata
-    pub async fn fetch_posts(&self, did: &str) -> anyhow::Result<Vec<FeedViewPost>> {
+    pub async fn fetch_posts(&self, did: &str, limit: u32) -> anyhow::Result<Vec<FeedViewPost>> {
         let feed_url = format!(
-            "{}/{}?actor={}&limit=100",
+            "{}/{}?actor={}&limit={limit}",
             self.api_base,
             get_author_feed::NSID,
             did
