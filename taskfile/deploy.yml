@@ -54,9 +54,12 @@ tasks:
   deploy-poa-middleware:
     desc: "Deploy POA middleware"
     dir: contracts
+    vars:
+      RPC_URL:
+        sh: task backend:get-evm-rpc-url-1
     cmds:
       - |
         forge script script/DeployPOAMiddleware.s.sol:DeployPOAMiddleware \
-          --rpc-url ${LOCAL_ETHEREUM_RPC_URL} \
-          --private-key ${LOCAL_DEPLOYER_PRIVATE_KEY} \
+          --rpc-url {{.RPC_URL}} \
+          --private-key {{.DEPLOYER_PRIVATE_KEY}} \
           --broadcast
