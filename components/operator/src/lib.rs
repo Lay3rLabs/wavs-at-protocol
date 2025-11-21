@@ -1,10 +1,11 @@
-mod at_protocol;
+mod at_protocol_client;
 
-use atrium_api::{app::bsky::feed::post::Record as FeedPostRecord, types::TryFromUnknown};
+use atrium_api::{app::bsky::feed::post, types::TryFromUnknown};
+use serde::{Deserialize, Serialize};
 use wstd::runtime::block_on;
 
 use crate::{
-    at_protocol::AtProtocolUserClient,
+    at_protocol_client::AtProtocolClient,
     host::LogLevel,
     wasi::keyvalue::store::{self, Bucket},
     wavs::{operator::input::TriggerData, types::events::TriggerDataCron},
@@ -22,27 +23,37 @@ wit_bindgen::generate!({
 
 const POSTS_KEY: &str = "posts";
 const DID_KEY: &str = "did";
+const REPLIES_KEY_PREFIX: &str = "replies";
+const POST_TTL_NANOS: u64 = 1_209_600_000_000_000; // 2 weeks in nanos
+
+#[derive(Serialize, Deserialize)]
+struct PostConfig {
+    pub expiration_nanos: u64,
+}
+
+impl PostConfig {
+    pub fn new(expiration_nanos: u64) -> Self {
+        PostConfig { expiration_nanos }
+    }
+}
 
 struct Component;
 
 impl Guest for Component {
     fn run(action: TriggerAction) -> std::result::Result<Vec<WasmResponse>, String> {
-        let username = std::env::var("WAVS_ENV_OPERATOR_USERNAME").map_err(|_| {
-            "No AT Protocol username provided (set WAVS_ENV_OPERATOR_USERNAME)".to_string()
-        })?;
-
         let target_handle = std::env::var("WAVS_ENV_OPERATOR_TARGET_HANDLE").map_err(|_| {
             "No target_handle provided (set WAVS_ENV_OPERATOR_TARGET_HANDLE)".to_string()
         })?;
 
         match action.data {
-            TriggerData::Cron(TriggerDataCron { trigger_time: _ }) => {
-                let client = AtProtocolUserClient::new(username);
+            TriggerData::Cron(TriggerDataCron { trigger_time }) => {
+                let client = AtProtocolClient::new();
 
                 block_on(async move {
                     generate_payload(
                         client,
                         target_handle,
+                        trigger_time.nanos,
                         store::open(DID_KEY).map_err(|e| e.to_string())?,
                         store::open(POSTS_KEY).map_err(|e| e.to_string())?,
                     )
@@ -56,39 +67,23 @@ impl Guest for Component {
 }
 
 pub async fn generate_payload(
-    client: AtProtocolUserClient,
+    client: AtProtocolClient,
     target_handle: String,
+    timestamp: u64,
     did_bucket: Bucket,
     posts_bucket: Bucket,
 ) -> anyhow::Result<Vec<WasmResponse>> {
     // resolve the monitoring username to DID
-    let did = if let Some(cached_did) = did_bucket.get(client.username())? {
+    let did = if let Some(cached_did) = did_bucket.get(&target_handle)? {
         String::from_utf8(cached_did)?
     } else {
-        let did = client.fetch_did().await?;
-        did_bucket.set(client.username(), did.as_bytes())?;
+        let did = client.fetch_did(&target_handle).await?;
+        did_bucket.set(&target_handle, did.as_bytes())?;
         did
     };
     host::log(
         LogLevel::Info,
-        &format!("Resolved username {} to DID {did}", client.username()),
-    );
-
-    // resolve the target handle (@wavs) to DID
-    let target_did = if let Some(cached_target_did) = did_bucket.get(&target_handle)? {
-        String::from_utf8(cached_target_did)?
-    } else {
-        let target_client = AtProtocolUserClient::new(target_handle.clone());
-        let target_did = target_client.fetch_did().await?;
-        did_bucket.set(&target_handle, target_did.as_bytes())?;
-        target_did
-    };
-    host::log(
-        LogLevel::Info,
-        &format!(
-            "Resolved target handle {} to DID {target_did}",
-            target_handle
-        ),
+        &format!("Resolved target handle {} to DID {did}", &target_handle),
     );
 
     let posts = client.fetch_posts(&did).await?;
@@ -96,47 +91,67 @@ pub async fn generate_payload(
     let responses = vec![];
     for feed_post in posts {
         let post_view = feed_post.data.post.data;
-        let record_unknown = post_view.record.clone();
-        let post_uri = post_view.uri.clone();
-        let author_handle = String::from(post_view.author.data.handle.clone());
+        let post_uri = post_view.uri;
 
-        let record: FeedPostRecord = match TryFromUnknown::try_from_unknown(record_unknown) {
-            Ok(record) => record,
-            Err(err) => {
-                host::log(
-                    LogLevel::Warn,
-                    &format!(
-                        "Skipping post {}: failed to decode record as feed.post: {err}",
-                        post_uri
-                    ),
-                );
-                continue;
-            }
-        };
+        // Set attestation expiration limits
+        if !posts_bucket.exists(&post_uri)? {
+            let expiration = timestamp.saturating_add(POST_TTL_NANOS);
+            posts_bucket.set(
+                &post_uri,
+                &serde_json::to_vec(&PostConfig::new(expiration))?,
+            )?;
+        }
+    }
 
-        // if this a reply (we don't want all the posts)
-        if let Some(reply_ref) = &record.data.reply {
-            // extract the DID from the parent URI (at://did:plc:xxx/app.bsky.feed.post/yyy)
-            if let Some(parent_did) = reply_ref.data.parent.data.uri.split('/').nth(2) {
-                // is this post a reply to the target account (@wavs)
-                if parent_did == target_did && !posts_bucket.exists(&post_uri)? {
-                    posts_bucket.set(&post_uri, &[])?;
+    let posts = posts_bucket.list_keys(None)?;
 
-                    // extract post id from uri (only last segment)
-                    let post_id = post_uri.split('/').next_back().unwrap_or(post_uri.as_str());
-                    let post_text = record.data.text.clone();
+    for post_uri in posts.keys {
+        // Create a replies bucket for this post
+        let replies_key = &format!("{REPLIES_KEY_PREFIX}_{post_uri}");
+        let replies_bucket = store::open(replies_key)?;
+
+        // Get the post's thread
+        let replies_result = client.get_post_thread(&post_uri).await;
+
+        if let Ok(replies) = replies_result {
+            for reply in replies {
+                // If we have not seen this reply, then attest
+                if !replies_bucket.exists(&reply.uri)? {
+                    replies_bucket.set(&reply.uri, &[])?;
+
+                    let record: post::Record =
+                        TryFromUnknown::try_from_unknown(reply.record.clone())?;
 
                     host::log(
                         LogLevel::Info,
                         &format!(
-                            "New reply from {} - Post ID: {} - Content: {}",
-                            author_handle, post_id, post_text
+                            "Post ID: {} - New reply from {:?} - Content: {}",
+                            post_uri, reply.author.did, record.text
                         ),
                     );
 
-                    // TODO: generate payload and response data
+                    // TODO: build up responses here
                 }
             }
+        } else {
+            host::log(
+                LogLevel::Error,
+                &format!(
+                    "Error getting replies from post {post_uri}: {}",
+                    replies_result.unwrap_err().to_string()
+                ),
+            )
+        }
+
+        // Cleanup
+        let post_config: PostConfig = serde_json::from_slice(
+            &posts_bucket
+                .get(&post_uri)?
+                .expect("Post expected from list"),
+        )?;
+        if post_config.expiration_nanos < timestamp {
+            posts_bucket.delete(&post_uri)?;
+            replies_bucket.delete(replies_key)?;
         }
     }
 
