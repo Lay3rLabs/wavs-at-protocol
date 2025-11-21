@@ -70,7 +70,7 @@ tasks:
     desc: "Build service configuration using wavs-cli"
     deps: [clean-service]
     vars:
-      WORFKLOW_ID: "at_protocol_poll"
+      WORKFLOW_ID: "at_protocol_poll"
       SERVICE_JSON_CMD: "{{.SERVICE_JSON_CMD}}"
       SUBMIT_CHAIN: "evm:31337"
       OPERATOR_CID:
