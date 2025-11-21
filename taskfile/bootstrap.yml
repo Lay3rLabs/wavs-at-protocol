@@ -12,10 +12,12 @@ tasks:
       - task: prerequisites
       - task: build-and-upload
       - task: deploy-contracts
-      - task: create-and-upload-service
+      - task: build-service
+      - task: upload-service
       - task: set-service-uri
-      - task: register-operators
       - task: register-service
+      - task: deploy-service
+      - task: register-operators
       - echo "✅ Bootstrap complete!"
 
   prerequisites:
@@ -156,7 +158,7 @@ tasks:
           --private-key ${LOCAL_DEPLOYER_PRIVATE_KEY}
       - echo "✅ Operators registered"
 
-  upload-service-to-operator:
+  upload-service:
     desc: "Upload service to WAVS operator"
     vars:
       OPERATOR_ENDPOINT: "http://localhost:{{.WAVS_BASE_PORT}}"
@@ -170,7 +172,7 @@ tasks:
           -o "{{.DEPLOYMENTS_ARTIFACTS_PATH}}/service-hash.json"
       - echo "✅ Service uploaded to operator"
 
-  register-service-aggregator:
+  register-service:
     desc: "Register service with WAVS aggregator"
     vars:
       POA_ADDRESS:
@@ -183,8 +185,14 @@ tasks:
           -d "{\"service_manager\":{\"evm\":{\"chain\":\"evm:31337\",\"address\":\"{{.POA_ADDRESS}}\"}}}"
       - echo "✅ Service registered with aggregator"
 
-  register-service:
-    desc: "Register service with operators and aggregator"
+  deploy-service:
+    desc: "Deploy service to WAVS operator using wavs-cli"
+    vars:
+      WAVS_ENDPOINT: "http://localhost:{{.WAVS_BASE_PORT}}"
+      SERVICE_HASH:
+        sh: jq -r '.hash' {{.DEPLOYMENTS_ARTIFACTS_PATH}}/service-hash.json
+      SERVICE_URI: "{{.WAVS_ENDPOINT}}/dev/services/{{.SERVICE_HASH}}"
     cmds:
-      - task: upload-service-to-operator
-      - task: register-service-aggregator
+      - echo "🚀 Deploying service to operator..."
+      - task cli:wavs -- deploy-service --home /wavs-home --service-uri {{.SERVICE_URI}} --wavs-endpoint {{.WAVS_ENDPOINT}}
+      - echo "✅ Service deployed to operator"
