@@ -7,13 +7,14 @@ services:
       - WAVS_SUBMISSION_MNEMONIC=${WAVS_OPERATOR_MNEMONIC:-}
       - RUST_LOG=${WAVS_LOG_LEVEL:-}
       - WAVS_LOG_LEVEL=${WAVS_LOG_LEVEL:-}
-      - WAVS_ENV_OPERATOR_USERNAME=${WAVS_ENV_OPERATOR_USERNAME:-}
       - WAVS_ENV_OPERATOR_TARGET_HANDLE=${WAVS_ENV_OPERATOR_TARGET_HANDLE:-}
     command:
       [
         "wavs",
         "--home",
         "/wavs-home",
+        "--host",
+        "0.0.0.0",
         "--data",
         "/var/${COMPOSE_PROJECT_NAME:-}",
         "--port",

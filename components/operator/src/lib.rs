@@ -125,8 +125,10 @@ pub async fn generate_payload(
                     host::log(
                         LogLevel::Info,
                         &format!(
-                            "Post ID: {} - New reply from {:?} - Content: {}",
-                            post_uri, reply.author.did, record.text
+                            "Post ID: {} - New reply from {} - Content: {}",
+                            post_uri,
+                            reply.author.did.as_str(),
+                            record.text
                         ),
                     );
 
@@ -138,7 +140,7 @@ pub async fn generate_payload(
                 LogLevel::Error,
                 &format!(
                     "Error getting replies from post {post_uri}: {}",
-                    replies_result.unwrap_err().to_string()
+                    replies_result.unwrap_err()
                 ),
             )
         }

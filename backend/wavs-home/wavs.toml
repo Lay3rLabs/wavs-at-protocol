@@ -4,6 +4,7 @@ log_level = ["debug", "wavs=debug"]
 # Those configs are global and shared between wavs and aggregator
 jaeger = "http://localhost:4317"
 prometheus = "http://localhost:9090"
+ipfs_gateway = "http://localhost:8301/ipfs/"
 
 
 # ----------------------------
