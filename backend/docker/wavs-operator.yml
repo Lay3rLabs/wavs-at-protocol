@@ -13,6 +13,8 @@ services:
         "wavs",
         "--home",
         "/wavs-home",
+        "--host",
+        "0.0.0.0",
         "--data",
         "/var/${COMPOSE_PROJECT_NAME:-}",
         "--port",

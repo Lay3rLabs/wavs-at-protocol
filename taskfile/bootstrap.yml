@@ -52,10 +52,10 @@ tasks:
     vars:
       SERVICE_JSON_CMD: "{{.SERVICE_JSON_CMD}}"
       SUBMIT_CHAIN: "evm:31337"
-      OPERATOR_DIGEST:
-        sh: sha256sum {{.COMPONENTS_ARTIFACTS_PATH}}/wavs_at_protocol_operator.wasm | cut -d' ' -f1
-      AGGREGATOR_DIGEST:
-        sh: sha256sum {{.COMPONENTS_ARTIFACTS_PATH}}/wavs_at_protocol_aggregator.wasm | cut -d' ' -f1
+      OPERATOR_CID:
+        sh: jq -r '.cid' {{.DEPLOYMENTS_ARTIFACTS_PATH}}/operator-cid.json
+      AGGREGATOR_CID:
+        sh: jq -r '.cid' {{.DEPLOYMENTS_ARTIFACTS_PATH}}/aggregator-cid.json
       POA_ADDRESS:
         sh: jq -r '.addresses.POAStakeRegistry' contracts/deployments/poa-ecdsa/poa_deploy.json
     cmds:
@@ -74,11 +74,11 @@ tasks:
         task cli:wavs -- {{.SERVICE_JSON_CMD}} workflow trigger --id ${WORKFLOW_ID} set-cron --schedule "*/30 * * * * *"
 
         task cli:wavs -- {{.SERVICE_JSON_CMD}} workflow submit --id ${WORKFLOW_ID} set-aggregator --url {{.WAVS_AGGREGATOR_ENDPOINT}}
-        task cli:wavs -- {{.SERVICE_JSON_CMD}} workflow submit --id ${WORKFLOW_ID} component set-source-digest --digest {{.AGGREGATOR_DIGEST}}
+        task cli:wavs -- {{.SERVICE_JSON_CMD}} workflow submit --id ${WORKFLOW_ID} component set-source-uri --uri "ipfs://{{.AGGREGATOR_CID}}"
         task cli:wavs -- {{.SERVICE_JSON_CMD}} workflow submit --id ${WORKFLOW_ID} component config --values "evm:31337={{.POA_ADDRESS}}"
         task cli:wavs -- {{.SERVICE_JSON_CMD}} workflow submit --id ${WORKFLOW_ID} component permissions --http-hosts '*' --file-system true
 
-        task cli:wavs -- {{.SERVICE_JSON_CMD}} workflow component --id ${WORKFLOW_ID} set-source-digest --digest {{.OPERATOR_DIGEST}}
+        task cli:wavs -- {{.SERVICE_JSON_CMD}} workflow component --id ${WORKFLOW_ID} set-source-uri --uri "ipfs://{{.OPERATOR_CID}}"
 
         task cli:wavs -- {{.SERVICE_JSON_CMD}} workflow component --id ${WORKFLOW_ID} permissions --http-hosts '*' --file-system true
         task cli:wavs -- {{.SERVICE_JSON_CMD}} workflow component --id ${WORKFLOW_ID} env --values "WAVS_ENV_OPERATOR_TARGET_HANDLE"
