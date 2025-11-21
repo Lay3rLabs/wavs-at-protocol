@@ -17,7 +17,6 @@ tasks:
       - task: upload-service
       - task: set-service-uri
       - task: register-service
-      - task: deploy-service
       - task: register-operators
       - echo "✅ Bootstrap complete!"
 
@@ -107,9 +106,6 @@ tasks:
 
         task cli:wavs -- {{.SERVICE_JSON_CMD}} manager set-evm --chain {{.SUBMIT_CHAIN}} --address {{.POA_ADDRESS}}
 
-        # Copy generated service.json to repo root for upload
-        cp {{.WAVS_CLI_SERVICE_JSON_PATH}} {{.SERVICE_JSON_PATH}}
-
         echo "✅ Service configuration built successfully"
 
   clean-service:
@@ -118,7 +114,7 @@ tasks:
       - rm -rf "{{.SERVICE_OUTPUT_DIR}}"
       - rm -f "{{.SERVICE_JSON_PATH}}"
 
-  upload-service-json:
+  upload-service:
     desc: "Upload service.json to IPFS"
     vars:
       IPFS_API_URL: "http://localhost:{{.IPFS_API_PORT}}"
@@ -127,7 +123,7 @@ tasks:
       - mkdir -p "{{.DEPLOYMENTS_ARTIFACTS_PATH}}"
       - |
         SERVICE_CID=$(curl -s -X POST "{{.IPFS_API_URL}}/api/v0/add?pin=true" \
-          -F file=@service.json | jq -r '.Hash')
+          -F file=@{{.SERVICE_JSON_PATH}} | jq -r '.Hash')
 
         if [ -z "$SERVICE_CID" ] || [ "$SERVICE_CID" = "null" ]; then
           echo "❌ Failed to upload service.json to IPFS"
@@ -138,15 +134,11 @@ tasks:
         echo "{\"cid\":\"$SERVICE_CID\"}" > "{{.DEPLOYMENTS_ARTIFACTS_PATH}}/service-cid.json"
       - echo "✅ Service uploaded - service-cid.json"
 
-  create-and-upload-service:
-    desc: "Build and upload service.json using wavs-cli"
-    cmds:
-      - task: build-service
-      - task: upload-service-json
-
   set-service-uri:
     desc: "Set service URI on POA contract"
     vars:
+      RPC_URL:
+        sh: task backend:get-evm-rpc-url-1
       SERVICE_CID:
         sh: jq -r '.cid' {{.DEPLOYMENTS_ARTIFACTS_PATH}}/service-cid.json
       POA_ADDRESS:
@@ -157,64 +149,109 @@ tasks:
         cast send "{{.POA_ADDRESS}}" \
           'setServiceURI(string)' \
           "ipfs://{{.SERVICE_CID}}" \
-          --rpc-url ${LOCAL_ETHEREUM_RPC_URL} \
-          --private-key ${LOCAL_DEPLOYER_PRIVATE_KEY}
+          --rpc-url {{.RPC_URL}} \
+          --private-key {{.DEPLOYER_PRIVATE_KEY}}
       - echo "✅ Service URI set"
 
   register-operators:
     desc: "Register operators with POA contract"
     vars:
+      OPERATORS_RANGE:
+        sh: seq 1 {{.ACTIVE_WAVS_COUNT | default "1"}}
       POA_ADDRESS:
         sh: jq -r '.addresses.POAStakeRegistry' contracts/deployments/poa-ecdsa/poa_deploy.json
-      OPERATOR_1_ADDRESS:
-        sh: cast wallet address --mnemonic "${WAVS_OPERATOR_MNEMONIC_1}"
+      RPC_URL:
+        sh: task backend:get-evm-rpc-url-1
       WEIGHT: 100
+    deps:
+      - for: { var: OPERATORS_RANGE }
+        task: register-operator-{{.ITEM}}
+        vars:
+          POA_ADDRESS: "{{.POA_ADDRESS}}"
+          RPC_URL: "{{.RPC_URL}}"
+          WEIGHT: "{{.WEIGHT}}"
     cmds:
-      - echo "📝 Registering operators with POA contract..."
+      - echo "✅ Operators registered"
+
+  register-operator-*:
+    requires:
+      vars: [POA_ADDRESS, WEIGHT, RPC_URL]
+    vars:
+      OPERATOR_ADDRESS:
+        sh: task backend:get-wavs-operator-address-{{index .MATCH 0}}
+    cmds:
       - |
         cast send "{{.POA_ADDRESS}}" \
           'registerOperator(address,uint256)' \
-          "{{.OPERATOR_1_ADDRESS}}" \
+          "{{.OPERATOR_ADDRESS}}" \
           "{{.WEIGHT}}" \
-          --rpc-url ${LOCAL_ETHEREUM_RPC_URL} \
-          --private-key ${LOCAL_DEPLOYER_PRIVATE_KEY}
-      - echo "✅ Operators registered"
-
-  upload-service:
-    desc: "Upload service to WAVS operator"
-    vars:
-      OPERATOR_ENDPOINT: "http://localhost:{{.WAVS_BASE_PORT}}"
-    cmds:
-      - echo "📤 Uploading service to operator..."
-      - mkdir -p "{{.DEPLOYMENTS_ARTIFACTS_PATH}}"
-      - |
-        curl --fail-with-body -X POST "{{.OPERATOR_ENDPOINT}}/dev/services" \
-          -H "Content-Type: application/json" \
-          --data-binary "@service.json" \
-          -o "{{.DEPLOYMENTS_ARTIFACTS_PATH}}/service-hash.json"
-      - echo "✅ Service uploaded to operator"
+          --rpc-url {{.RPC_URL}} \
+          --private-key {{.DEPLOYER_PRIVATE_KEY}}
 
   register-service:
-    desc: "Register service with WAVS aggregator"
     vars:
-      POA_ADDRESS:
+      ADDR:
         sh: jq -r '.addresses.POAStakeRegistry' contracts/deployments/poa-ecdsa/poa_deploy.json
-    cmds:
-      - echo "📝 Registering service with aggregator..."
-      - |
-        curl --fail-with-body -X POST "{{.WAVS_AGGREGATOR_ENDPOINT}}/services" \
-          -H "Content-Type: application/json" \
-          -d "{\"service_manager\":{\"evm\":{\"chain\":\"evm:31337\",\"address\":\"{{.POA_ADDRESS}}\"}}}"
-      - echo "✅ Service registered with aggregator"
+    deps:
+      - task: aggregator-register-service
+        vars:
+          ADDR: "{{.ADDR}}"
+      - task: operator-register-service
+        vars:
+          ADDR: "{{.ADDR}}"
 
-  deploy-service:
-    desc: "Deploy service to WAVS operator using wavs-cli"
+  operator-register-service:
+    requires:
+      vars: [ADDR]
     vars:
-      WAVS_ENDPOINT: "http://localhost:{{.WAVS_BASE_PORT}}"
-      SERVICE_HASH:
-        sh: jq -r '.hash' {{.DEPLOYMENTS_ARTIFACTS_PATH}}/service-hash.json
-      SERVICE_URI: "{{.WAVS_ENDPOINT}}/dev/services/{{.SERVICE_HASH}}"
+      OPERATORS_RANGE:
+        sh: seq 1 {{.OPERATORS | default "1"}}
+    deps:
+      - for: { var: OPERATORS_RANGE }
+        task: operator-register-service-{{.ITEM}}
+        vars:
+          ADDR: "{{.ADDR}}"
+
+  operator-register-service-*:
+    requires:
+      vars: [ADDR]
+    vars:
+      CHAIN_NAME:
+        sh: task backend:get-chain-name-1
+      WAVS_INSTANCE: "{{index .MATCH 0}}"
+      WAVS_URL:
+        sh: task backend:get-wavs-endpoint-{{.WAVS_INSTANCE}}
     cmds:
-      - echo "🚀 Deploying service to operator..."
-      - task cli:wavs -- deploy-service --home /wavs-home --service-uri {{.SERVICE_URI}} --wavs-endpoint {{.WAVS_ENDPOINT}}
-      - echo "✅ Service deployed to operator"
+      - echo "🚀 Adding service to operator {{.WAVS_INSTANCE}}..."
+      - >
+        curl --fail-with-body -X POST "{{.WAVS_URL}}/services" 
+        -H "Content-Type: application/json" 
+        -d "{
+          \"service_manager\": {
+            \"evm\": {
+              \"chain\": \"{{.CHAIN_NAME}}\",
+              \"address\": \"{{.ADDR}}\"
+            }
+          }
+        }"
+
+  aggregator-register-service:
+    requires:
+      vars: [ADDR]
+    vars:
+      CHAIN_NAME:
+        sh: task backend:get-chain-name-1
+      AGGREGATOR_URL: "http://127.0.0.1:{{.WAVS_AGGREGATOR_PORT}}"
+    cmds:
+      - echo "🚀 Registering service on aggregator..."
+      - >
+        curl --fail-with-body -X POST "{{.AGGREGATOR_URL}}/services" 
+        -H "Content-Type: application/json" 
+        -d "{
+          \"service_manager\": {
+            \"evm\": {
+              \"chain\": \"{{.CHAIN_NAME}}\",
+              \"address\": \"{{.ADDR}}\"
+            }
+          }
+        }"
