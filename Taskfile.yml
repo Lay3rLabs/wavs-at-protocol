@@ -15,11 +15,9 @@ tasks:
       - task --list-all
 
   setup:
-    dir: "contracts"
-    deps:
-      - bun i
-      - task components:fetch-wit
     cmds:
+      - cd "contracts" && bun i
+      - task components:fetch-wit
       - cp .env.example .env
 
   lint:
