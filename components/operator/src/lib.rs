@@ -125,8 +125,10 @@ pub async fn generate_payload(
                     host::log(
                         LogLevel::Info,
                         &format!(
-                            "Post ID: {} - New reply from {:?} - Content: {}",
-                            post_uri, reply.author.did, record.text
+                            "Post ID: {} - New reply from {} - Content: {}",
+                            post_uri,
+                            reply.author.did.as_str(),
+                            record.text
                         ),
                     );
 
