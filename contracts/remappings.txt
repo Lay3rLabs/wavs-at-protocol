@@ -11,3 +11,4 @@ openzeppelin-contracts-upgradeable/=node_modules/@wavs/solidity/contracts/lib/ei
 openzeppelin-contracts-v4.9.0/=node_modules/@wavs/solidity/contracts/lib/eigenlayer-middleware/lib/eigenlayer-contracts/lib/openzeppelin-contracts-v4.9.0/
 openzeppelin-contracts/=node_modules/@wavs/solidity/contracts/lib/eigenlayer-middleware/lib/openzeppelin-contracts/
 zeus-templates/=node_modules/@wavs/solidity/contracts/lib/eigenlayer-middleware/lib/eigenlayer-contracts/lib/zeus-templates/
+@ethereum-attestation-service/=node_modules/@ethereum-attestation-service/
