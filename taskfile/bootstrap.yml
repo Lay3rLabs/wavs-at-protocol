@@ -12,6 +12,7 @@ tasks:
       - task: prerequisites
       - task: build-and-upload
       - task: deploy-contracts
+      - task: components-upload
       - task: build-service
       - task: upload-service
       - task: set-service-uri
@@ -45,6 +46,25 @@ tasks:
       - echo "🚀 Deploying POA middleware..."
       - task: :deploy:deploy-poa-middleware
       - echo "✅ POA middleware deployed"
+
+  components-upload:
+    desc: "Upload WASM components to operator"
+    vars:
+      WAVS_ENDPOINT: "http://localhost:{{.WAVS_BASE_PORT}}"
+      OPERATOR_WASM: "/wavs-at-protocol/builds/components/wavs_at_protocol_operator.wasm"
+      AGGREGATOR_WASM: "/wavs-at-protocol/builds/components/wavs_at_protocol_aggregator.wasm"
+    cmds:
+      - echo "📤 Uploading components to operator..."
+      - mkdir -p "{{.DEPLOYMENTS_ARTIFACTS_PATH}}"
+      - |
+        OPERATOR_DIGEST=$(task cli:wavs -- upload-component {{.OPERATOR_WASM}} --wavs-endpoint {{.WAVS_ENDPOINT}} --home /wavs-home | tail -n 1)
+        echo "Operator digest: $OPERATOR_DIGEST"
+        jq -n --arg digest "$OPERATOR_DIGEST" '{digest: $digest}' > "{{.DEPLOYMENTS_ARTIFACTS_PATH}}/operator-digest.json"
+      - |
+        AGGREGATOR_DIGEST=$(task cli:wavs -- upload-component {{.AGGREGATOR_WASM}} --wavs-endpoint {{.WAVS_ENDPOINT}} --home /wavs-home | tail -n 1)
+        echo "Aggregator digest: $AGGREGATOR_DIGEST"
+        jq -n --arg digest "$AGGREGATOR_DIGEST" '{digest: $digest}' > "{{.DEPLOYMENTS_ARTIFACTS_PATH}}/aggregator-digest.json"
+      - echo "✅ Components uploaded to operator"
 
   build-service:
     desc: "Build service configuration using wavs-cli"
