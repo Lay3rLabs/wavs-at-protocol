@@ -57,6 +57,22 @@ tasks:
         echo "Starting IPFS node with API on port {{.IPFS_API_PORT}} and Gateway on port {{.IPFS_GATEWAY_PORT}}"
       - |
         {{.DOCKER_SUDO}} docker compose --file "{{.DOCKER_DIR}}/ipfs.yml" up --force-recreate -d
+      - task: configure-ipfs-gateway
+
+  configure-ipfs-gateway:
+    desc: "Configure IPFS gateway to disable subdomain redirects"
+    cmds:
+      - |
+        echo "Configuring IPFS gateway..."
+        {{.DOCKER_SUDO}} docker exec ipfs-ipfs-1 ipfs config --json Gateway.PublicGateways '{
+          "localhost": {
+            "UseSubdomains": false,
+            "Paths": ["/ipfs", "/ipns"]
+          }
+        }'
+        echo "Restarting IPFS to apply config..."
+        {{.DOCKER_SUDO}} docker restart ipfs-ipfs-1
+        sleep 2
 
   docker-pull-ipfs:
     internal: true
