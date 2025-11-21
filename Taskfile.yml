@@ -16,8 +16,9 @@ tasks:
 
   setup:
     dir: "contracts"
-    cmds:
+    deps:
       - bun i
+      - task components:fetch-wit
 
   lint:
     desc: "Run code formatting and linting checks"
