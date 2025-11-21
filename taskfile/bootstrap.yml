@@ -72,7 +72,8 @@ tasks:
     vars:
       WORKFLOW_ID: "at_protocol_poll"
       SERVICE_JSON_CMD: "{{.SERVICE_JSON_CMD}}"
-      SUBMIT_CHAIN: "evm:31337"
+      SUBMIT_CHAIN:
+        sh: task backend:get-evm-rpc-url-1
       OPERATOR_CID:
         sh: jq -r '.cid' {{.DEPLOYMENTS_ARTIFACTS_PATH}}/operator-cid.json
       AGGREGATOR_CID:
