@@ -19,6 +19,8 @@ tasks:
     deps:
       - bun i
       - task components:fetch-wit
+    cmds:
+      - cp .env.example .env
 
   lint:
     desc: "Run code formatting and linting checks"
