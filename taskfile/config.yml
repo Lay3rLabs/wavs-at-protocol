@@ -19,13 +19,11 @@ vars:
   ARTIFACTS_PATH: '{{joinPath .REPO_ROOT "builds"}}'
   COMPONENTS_ARTIFACTS_PATH: '{{joinPath .ARTIFACTS_PATH "components"}}'
   CONTRACTS_ARTIFACTS_PATH: '{{joinPath .ARTIFACTS_PATH "contracts"}}'
-  CHAIN_KEY: "evm:neutron-1"
   SERVER_ARTIFACTS_PATH: '{{joinPath .ARTIFACTS_PATH "server"}}'
   DEPLOYMENTS_ARTIFACTS_PATH: '{{joinPath .ARTIFACTS_PATH "deployments"}}'
   SERVICE_OUTPUT_DIR: '{{joinPath .ARTIFACTS_PATH "service"}}'
   SERVICE_JSON_PATH: '{{joinPath .SERVICE_OUTPUT_DIR "service.json"}}'
   WAVS_CLI_SERVICE_JSON_PATH_CONTAINER: "/wavs-at-protocol/builds/service/service.json"
-  TEMP_SERVICE_HASH_JSON_PATH: '{{joinPath .SERVICE_OUTPUT_DIR "service-hash.json"}}'
   SERVICE_JSON_CMD: 'service --json true --home /wavs-home --file "{{.WAVS_CLI_SERVICE_JSON_PATH_CONTAINER}}"'
   SERVER_PID_FILE: '{{joinPath .SERVER_ARTIFACTS_PATH "server.pid"}}'
   SERVER_LOG_FILE: '{{joinPath .SERVER_ARTIFACTS_PATH "server.log"}}'
@@ -40,9 +38,6 @@ vars:
   IPFS_GATEWAY_PORT: 8301
   ANVIL_BASE_PORT: 8548 # Base port for Anvil, subsequent ports will be incremented by 1 for each instance
   ANVIL_CHAIN_ID: 31337
-  LOCAL_ETHEREUM_RPC_URL: "http://localhost:8548"
-  LOCAL_DEPLOYER_PRIVATE_KEY: "{{.DEPLOYER_PRIVATE_KEY}}"
-  DEPLOYER_PRIVATE_KEY: "{{.DEPLOYER_PRIVATE_KEY}}"
 
   ACTIVE_CHAIN_COUNT:
     sh: |
