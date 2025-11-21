@@ -37,11 +37,9 @@ tokio = { version = "1.47.1", features = ["full"] }
 async-trait = "0.1.88"
 futures = "0.3.31"
 
-# http
-reqwest = { version = "0.12", default-features = false, features = [
-    "json",
-    "rustls-tls-webpki-roots",
-    "multipart",
+# Atrium 
+atrium-api = { version = "0.25.6", default-features = false, features = [
+    "namespace-appbsky",
 ] }
 
 # pool management

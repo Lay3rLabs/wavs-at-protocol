@@ -23,3 +23,4 @@ alloy-provider = { workspace = true }
 wavs-wasi-utils = { workspace = true }
 wit-bindgen = { workspace = true }
 wasip2 = { workspace = true }
+atrium-api = { workspace = true }
