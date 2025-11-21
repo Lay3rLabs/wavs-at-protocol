@@ -24,7 +24,7 @@ vars:
   DEPLOYMENTS_ARTIFACTS_PATH: '{{joinPath .ARTIFACTS_PATH "deployments"}}'
   SERVICE_OUTPUT_DIR: '{{joinPath .ARTIFACTS_PATH "service"}}'
   WAVS_CLI_SERVICE_JSON_PATH: '{{joinPath .SERVICE_OUTPUT_DIR "service.json"}}'
-  WAVS_CLI_SERVICE_JSON_PATH_CONTAINER: '/wavs-at-protocol/builds/service/service.json'
+  WAVS_CLI_SERVICE_JSON_PATH_CONTAINER: "/wavs-at-protocol/builds/service/service.json"
   SERVICE_JSON_PATH: '{{joinPath .REPO_ROOT "service.json"}}'
   TEMP_SERVICE_HASH_JSON_PATH: '{{joinPath .SERVICE_OUTPUT_DIR "service-hash.json"}}'
   SERVICE_JSON_CMD: 'service --json true --home /wavs-home --file "{{.WAVS_CLI_SERVICE_JSON_PATH_CONTAINER}}"'
@@ -61,7 +61,7 @@ vars:
       fi
   HEALTH_CHECK_TIMEOUT: 5 # seconds to wait for service health checks
   FOUNDRY_DOCKER_IMAGE: "ghcr.io/foundry-rs/foundry:latest"
-  WAVS_DOCKER_IMAGE: 'ghcr.io/lay3rlabs/wavs:2.0.0-rc.5{{if eq .ARCH "arm64"}}-arm64{{end}}'
+  WAVS_DOCKER_IMAGE: 'ghcr.io/lay3rlabs/wavs:2.0.0-rc.7{{if eq .ARCH "arm64"}}-arm64{{end}}'
   JAEGER_DOCKER_IMAGE: "jaegertracing/jaeger:2.5.0"
   PROMETHEUS_DOCKER_IMAGE: "prom/prometheus:v3.3.0"
   IPFS_DOCKER_IMAGE: "ipfs/kubo:v0.38.1"
