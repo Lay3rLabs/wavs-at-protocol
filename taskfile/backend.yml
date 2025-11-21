@@ -49,6 +49,9 @@ tasks:
         msg: "Docker is required but not installed"
     # Pull the latest images before starting
     deps: [docker-pull-ipfs]
+    env:
+      COMPOSE_IPFS_GATEWAY_PORT: "{{.IPFS_GATEWAY_PORT}}"
+      COMPOSE_IPFS_API_PORT: "{{.IPFS_API_PORT}}"
     cmds:
       - |
         echo "Starting IPFS node with API on port {{.IPFS_API_PORT}} and Gateway on port {{.IPFS_GATEWAY_PORT}}"
