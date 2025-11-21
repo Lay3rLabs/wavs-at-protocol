@@ -15,6 +15,12 @@ pub struct AtProtocolClient {
     api_base: String,
 }
 
+impl Default for AtProtocolClient {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl AtProtocolClient {
     pub fn new() -> Self {
         Self {

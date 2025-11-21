@@ -140,7 +140,7 @@ pub async fn generate_payload(
                 LogLevel::Error,
                 &format!(
                     "Error getting replies from post {post_uri}: {}",
-                    replies_result.unwrap_err().to_string()
+                    replies_result.unwrap_err()
                 ),
             )
         }
