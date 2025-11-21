@@ -70,6 +70,7 @@ tasks:
     desc: "Build service configuration using wavs-cli"
     deps: [clean-service]
     vars:
+      WORFKLOW_ID: "at_protocol_poll"
       SERVICE_JSON_CMD: "{{.SERVICE_JSON_CMD}}"
       SUBMIT_CHAIN: "evm:31337"
       OPERATOR_CID:
@@ -88,20 +89,20 @@ tasks:
         # Build service configuration using task cli:wavs
         task cli:wavs -- {{.SERVICE_JSON_CMD}} init --name at-protocol-monitor
 
-        WORKFLOW_ID=$(task cli:wavs -- {{.SERVICE_JSON_CMD}} workflow add | jq -r .workflow_id)
+        task cli:wavs -- {{.SERVICE_JSON_CMD}} workflow add --id {{.WORKFLOW_ID}}
 
         # Configure workflow with cron trigger (every 30 seconds)
-        task cli:wavs -- {{.SERVICE_JSON_CMD}} workflow trigger --id ${WORKFLOW_ID} set-cron --schedule "*/30 * * * * *"
+        task cli:wavs -- {{.SERVICE_JSON_CMD}} workflow trigger --id {{.WORKFLOW_ID}} set-cron --schedule "*/30 * * * * *"
 
-        task cli:wavs -- {{.SERVICE_JSON_CMD}} workflow submit --id ${WORKFLOW_ID} set-aggregator --url {{.WAVS_AGGREGATOR_ENDPOINT}}
-        task cli:wavs -- {{.SERVICE_JSON_CMD}} workflow submit --id ${WORKFLOW_ID} component set-source-uri --uri "ipfs://{{.AGGREGATOR_CID}}"
-        task cli:wavs -- {{.SERVICE_JSON_CMD}} workflow submit --id ${WORKFLOW_ID} component config --values "evm:31337={{.POA_ADDRESS}}"
-        task cli:wavs -- {{.SERVICE_JSON_CMD}} workflow submit --id ${WORKFLOW_ID} component permissions --http-hosts '*' --file-system true
+        task cli:wavs -- {{.SERVICE_JSON_CMD}} workflow submit --id {{.WORKFLOW_ID}} set-aggregator --url {{.WAVS_AGGREGATOR_ENDPOINT}}
+        task cli:wavs -- {{.SERVICE_JSON_CMD}} workflow submit --id {{.WORKFLOW_ID}} component set-source-uri --uri "ipfs://{{.AGGREGATOR_CID}}"
+        task cli:wavs -- {{.SERVICE_JSON_CMD}} workflow submit --id {{.WORKFLOW_ID}} component config --values "evm:31337={{.POA_ADDRESS}}"
+        task cli:wavs -- {{.SERVICE_JSON_CMD}} workflow submit --id {{.WORKFLOW_ID}} component permissions --http-hosts '*' --file-system true
 
-        task cli:wavs -- {{.SERVICE_JSON_CMD}} workflow component --id ${WORKFLOW_ID} set-source-uri --uri "ipfs://{{.OPERATOR_CID}}"
+        task cli:wavs -- {{.SERVICE_JSON_CMD}} workflow component --id {{.WORKFLOW_ID}} set-source-uri --uri "ipfs://{{.OPERATOR_CID}}"
 
-        task cli:wavs -- {{.SERVICE_JSON_CMD}} workflow component --id ${WORKFLOW_ID} permissions --http-hosts '*' --file-system true
-        task cli:wavs -- {{.SERVICE_JSON_CMD}} workflow component --id ${WORKFLOW_ID} env --values "WAVS_ENV_OPERATOR_TARGET_HANDLE"
+        task cli:wavs -- {{.SERVICE_JSON_CMD}} workflow component --id {{.WORKFLOW_ID}} permissions --http-hosts '*' --file-system true
+        task cli:wavs -- {{.SERVICE_JSON_CMD}} workflow component --id {{.WORKFLOW_ID}} env --values "WAVS_ENV_OPERATOR_TARGET_HANDLE"
 
         task cli:wavs -- {{.SERVICE_JSON_CMD}} manager set-evm --chain {{.SUBMIT_CHAIN}} --address {{.POA_ADDRESS}}
 
