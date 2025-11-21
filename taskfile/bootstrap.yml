@@ -81,7 +81,7 @@ tasks:
         task cli:wavs -- {{.SERVICE_JSON_CMD}} workflow component --id ${WORKFLOW_ID} set-source-digest --digest {{.OPERATOR_DIGEST}}
 
         task cli:wavs -- {{.SERVICE_JSON_CMD}} workflow component --id ${WORKFLOW_ID} permissions --http-hosts '*' --file-system true
-        task cli:wavs -- {{.SERVICE_JSON_CMD}} workflow component --id ${WORKFLOW_ID} env --values "WAVS_ENV_OPERATOR_TARGET_HANDLE" --values "WAVS_ENV_OPERATOR_USERNAME"
+        task cli:wavs -- {{.SERVICE_JSON_CMD}} workflow component --id ${WORKFLOW_ID} env --values "WAVS_ENV_OPERATOR_TARGET_HANDLE"
 
         task cli:wavs -- {{.SERVICE_JSON_CMD}} manager set-evm --chain {{.SUBMIT_CHAIN}} --address {{.POA_ADDRESS}}
 
