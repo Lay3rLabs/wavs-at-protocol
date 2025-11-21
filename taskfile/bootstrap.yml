@@ -1,0 +1,190 @@
+version: "3"
+
+includes:
+  config:
+    taskfile: ./config.yml
+    flatten: true
+
+tasks:
+  all:
+    desc: "Complete bootstrap process for AT Protocol WAVS service"
+    cmds:
+      - task: prerequisites
+      - task: build-and-upload
+      - task: deploy-contracts
+      - task: create-and-upload-service
+      - task: set-service-uri
+      - task: register-operators
+      - task: register-service
+      - echo "✅ Bootstrap complete!"
+
+  prerequisites:
+    desc: "Ensure all infrastructure is running"
+    cmds:
+      - echo "🔍 Checking prerequisites..."
+      - task: :backend:start-all
+        vars:
+          OPERATORS: 1
+          CHAINS: 1
+      - echo "✅ Infrastructure ready"
+
+  build-and-upload:
+    desc: "Build components and upload to IPFS"
+    cmds:
+      - echo "🔨 Building components..."
+      - task: :components:build-all
+      - echo "📤 Uploading components to IPFS..."
+      - task: :deploy:upload-components
+      - echo "✅ Components built and uploaded"
+
+  deploy-contracts:
+    desc: "Deploy POA middleware contracts"
+    cmds:
+      - echo "🚀 Deploying POA middleware..."
+      - task: :deploy:deploy-poa-middleware
+      - echo "✅ POA middleware deployed"
+
+  build-service:
+    desc: "Build service configuration using wavs-cli"
+    deps: [clean-service]
+    vars:
+      SERVICE_JSON_CMD: "{{.SERVICE_JSON_CMD}}"
+      SUBMIT_CHAIN: "evm:31337"
+      OPERATOR_DIGEST:
+        sh: sha256sum {{.COMPONENTS_ARTIFACTS_PATH}}/wavs_at_protocol_operator.wasm | cut -d' ' -f1
+      AGGREGATOR_DIGEST:
+        sh: sha256sum {{.COMPONENTS_ARTIFACTS_PATH}}/wavs_at_protocol_aggregator.wasm | cut -d' ' -f1
+      POA_ADDRESS:
+        sh: jq -r '.addresses.POAStakeRegistry' contracts/deployments/poa-ecdsa/poa_deploy.json
+    cmds:
+      - |
+        cd "{{.REPO_ROOT}}"
+        mkdir -p {{.SERVICE_OUTPUT_DIR}}
+
+        echo "📝 Building service configuration using wavs-cli..."
+
+        # Build service configuration using task cli:wavs
+        task cli:wavs -- {{.SERVICE_JSON_CMD}} init --name at-protocol-monitor
+
+        WORKFLOW_ID=$(task cli:wavs -- {{.SERVICE_JSON_CMD}} workflow add | jq -r .workflow_id)
+
+        # Configure workflow with cron trigger (every 30 seconds)
+        task cli:wavs -- {{.SERVICE_JSON_CMD}} workflow trigger --id ${WORKFLOW_ID} set-cron --schedule "*/30 * * * * *"
+
+        task cli:wavs -- {{.SERVICE_JSON_CMD}} workflow submit --id ${WORKFLOW_ID} set-aggregator --url {{.WAVS_AGGREGATOR_ENDPOINT}}
+        task cli:wavs -- {{.SERVICE_JSON_CMD}} workflow submit --id ${WORKFLOW_ID} component set-source-digest --digest {{.AGGREGATOR_DIGEST}}
+        task cli:wavs -- {{.SERVICE_JSON_CMD}} workflow submit --id ${WORKFLOW_ID} component config --values "evm:31337={{.POA_ADDRESS}}"
+        task cli:wavs -- {{.SERVICE_JSON_CMD}} workflow submit --id ${WORKFLOW_ID} component permissions --http-hosts '*' --file-system true
+
+        task cli:wavs -- {{.SERVICE_JSON_CMD}} workflow component --id ${WORKFLOW_ID} set-source-digest --digest {{.OPERATOR_DIGEST}}
+
+        task cli:wavs -- {{.SERVICE_JSON_CMD}} workflow component --id ${WORKFLOW_ID} permissions --http-hosts '*' --file-system true
+        task cli:wavs -- {{.SERVICE_JSON_CMD}} workflow component --id ${WORKFLOW_ID} env --values "WAVS_ENV_OPERATOR_TARGET_HANDLE" --values "WAVS_ENV_OPERATOR_USERNAME"
+
+        task cli:wavs -- {{.SERVICE_JSON_CMD}} manager set-evm --chain {{.SUBMIT_CHAIN}} --address {{.POA_ADDRESS}}
+
+        # Copy generated service.json to repo root for upload
+        cp {{.WAVS_CLI_SERVICE_JSON_PATH}} {{.SERVICE_JSON_PATH}}
+
+        echo "✅ Service configuration built successfully"
+
+  clean-service:
+    desc: "Clean up service configuration"
+    cmds:
+      - rm -rf "{{.SERVICE_OUTPUT_DIR}}"
+      - rm -f "{{.SERVICE_JSON_PATH}}"
+
+  upload-service-json:
+    desc: "Upload service.json to IPFS"
+    vars:
+      IPFS_API_URL: "http://localhost:{{.IPFS_API_PORT}}"
+    cmds:
+      - echo "📤 Uploading service.json to IPFS..."
+      - mkdir -p "{{.DEPLOYMENTS_ARTIFACTS_PATH}}"
+      - |
+        SERVICE_CID=$(curl -s -X POST "{{.IPFS_API_URL}}/api/v0/add?pin=true" \
+          -F file=@service.json | jq -r '.Hash')
+
+        if [ -z "$SERVICE_CID" ] || [ "$SERVICE_CID" = "null" ]; then
+          echo "❌ Failed to upload service.json to IPFS"
+          exit 1
+        fi
+
+        echo "Service CID: $SERVICE_CID"
+        echo "{\"cid\":\"$SERVICE_CID\"}" > "{{.DEPLOYMENTS_ARTIFACTS_PATH}}/service-cid.json"
+      - echo "✅ Service uploaded - service-cid.json"
+
+  create-and-upload-service:
+    desc: "Build and upload service.json using wavs-cli"
+    cmds:
+      - task: build-service
+      - task: upload-service-json
+
+  set-service-uri:
+    desc: "Set service URI on POA contract"
+    vars:
+      SERVICE_CID:
+        sh: jq -r '.cid' {{.DEPLOYMENTS_ARTIFACTS_PATH}}/service-cid.json
+      POA_ADDRESS:
+        sh: jq -r '.addresses.POAStakeRegistry' contracts/deployments/poa-ecdsa/poa_deploy.json
+    cmds:
+      - echo "🔗 Setting service URI on POA contract..."
+      - |
+        cast send "{{.POA_ADDRESS}}" \
+          'setServiceURI(string)' \
+          "ipfs://{{.SERVICE_CID}}" \
+          --rpc-url ${LOCAL_ETHEREUM_RPC_URL} \
+          --private-key ${LOCAL_DEPLOYER_PRIVATE_KEY}
+      - echo "✅ Service URI set"
+
+  register-operators:
+    desc: "Register operators with POA contract"
+    vars:
+      POA_ADDRESS:
+        sh: jq -r '.addresses.POAStakeRegistry' contracts/deployments/poa-ecdsa/poa_deploy.json
+      OPERATOR_1_ADDRESS:
+        sh: cast wallet address --mnemonic "${WAVS_OPERATOR_MNEMONIC_1}"
+      WEIGHT: 100
+    cmds:
+      - echo "📝 Registering operators with POA contract..."
+      - |
+        cast send "{{.POA_ADDRESS}}" \
+          'registerOperator(address,uint256)' \
+          "{{.OPERATOR_1_ADDRESS}}" \
+          "{{.WEIGHT}}" \
+          --rpc-url ${LOCAL_ETHEREUM_RPC_URL} \
+          --private-key ${LOCAL_DEPLOYER_PRIVATE_KEY}
+      - echo "✅ Operators registered"
+
+  upload-service-to-operator:
+    desc: "Upload service to WAVS operator"
+    vars:
+      OPERATOR_ENDPOINT: "http://localhost:{{.WAVS_BASE_PORT}}"
+    cmds:
+      - echo "📤 Uploading service to operator..."
+      - mkdir -p "{{.DEPLOYMENTS_ARTIFACTS_PATH}}"
+      - |
+        curl --fail-with-body -X POST "{{.OPERATOR_ENDPOINT}}/dev/services" \
+          -H "Content-Type: application/json" \
+          --data-binary "@service.json" \
+          -o "{{.DEPLOYMENTS_ARTIFACTS_PATH}}/service-hash.json"
+      - echo "✅ Service uploaded to operator"
+
+  register-service-aggregator:
+    desc: "Register service with WAVS aggregator"
+    vars:
+      POA_ADDRESS:
+        sh: jq -r '.addresses.POAStakeRegistry' contracts/deployments/poa-ecdsa/poa_deploy.json
+    cmds:
+      - echo "📝 Registering service with aggregator..."
+      - |
+        curl --fail-with-body -X POST "{{.WAVS_AGGREGATOR_ENDPOINT}}/services" \
+          -H "Content-Type: application/json" \
+          -d "{\"service_manager\":{\"evm\":{\"chain\":\"evm:31337\",\"address\":\"{{.POA_ADDRESS}}\"}}}"
+      - echo "✅ Service registered with aggregator"
+
+  register-service:
+    desc: "Register service with operators and aggregator"
+    cmds:
+      - task: upload-service-to-operator
+      - task: register-service-aggregator

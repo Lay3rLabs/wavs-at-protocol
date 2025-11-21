@@ -535,6 +535,13 @@ tasks:
     cmds:
       - echo "${{.ENV_VAR_NAME}}"
 
+  get-wavs-submission-mnemonic-*:
+    desc: "Get the WAVS submission mnemonic for a wavs instance number (alias for get-wavs-operator-mnemonic)"
+    vars:
+      WAVS_INSTANCE: "{{index .MATCH 0}}"
+    cmds:
+      - task: get-wavs-operator-mnemonic-{{.WAVS_INSTANCE}}
+
   docker-pull-wavs-telemetry:
     internal: true
     cmds:

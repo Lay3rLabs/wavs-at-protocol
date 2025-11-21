@@ -3,9 +3,11 @@ version: "3"
 dotenv: [".env"]
 
 includes:
+  cli: ./taskfile/cli.yml
   components: ./taskfile/components.yml
   backend: ./taskfile/backend.yml
   deploy: ./taskfile/deploy.yml
+  bootstrap: ./taskfile/bootstrap.yml
 
 tasks:
   default:

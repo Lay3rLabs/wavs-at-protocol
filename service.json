@@ -1,7 +1,7 @@
 {
   "name": "at-protocol-monitor",
   "workflows": {
-    "at-protocol-workflow": {
+    "019aa658-c36d-72d0-b5a9-7995932c0ddc": {
       "trigger": {
         "cron": {
           "schedule": "*/30 * * * * *",
@@ -11,14 +11,11 @@
       },
       "component": {
         "source": {
-          "download": {
-            "uri": "ipfs://QmS437EK4pVPzeCJqeZTE8RKjPfaXc9PYP1tzGi5VSsKfW",
-            "digest": "78e8171a072640ed1bcfa0363c42051887012f9956d4037b0985ec2836d067db"
-          }
+          "digest": "7ee577047a13597f757cc514d60885b47457a30ca6f2ae3cd1e0b2f3a31af7b8"
         },
         "permissions": {
-          "allowed_http_hosts": "none",
-          "file_system": false,
+          "allowed_http_hosts": "all",
+          "file_system": true,
           "raw_sockets": false,
           "dns_resolution": false
         },
@@ -30,14 +27,39 @@
           "WAVS_ENV_OPERATOR_USERNAME"
         ]
       },
-      "submit": "none"
+      "submit": {
+        "aggregator": {
+          "url": "http://localhost:8200",
+          "component": {
+            "source": {
+              "digest": "742bb763abeda27694a8fac24b8f05245cda07cc6a2a07f9deb56edd52f0d774"
+            },
+            "permissions": {
+              "allowed_http_hosts": "all",
+              "file_system": true,
+              "raw_sockets": false,
+              "dns_resolution": false
+            },
+            "fuel_limit": null,
+            "time_limit_seconds": null,
+            "config": {
+              "evm:31337": "0x9fe46736679d2d9a65f0992f2272de9f3c7fa6e0"
+            },
+            "env_keys": []
+          },
+          "signature_kind": {
+            "algorithm": "secp256k1",
+            "prefix": "eip191"
+          }
+        }
+      }
     }
   },
   "status": "active",
   "manager": {
     "evm": {
       "chain": "evm:31337",
-      "address": "0x0000000000000000000000000000000000000001"
+      "address": "0x9fe46736679d2d9a65f0992f2272de9f3c7fa6e0"
     }
   }
 }
