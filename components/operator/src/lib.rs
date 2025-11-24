@@ -92,7 +92,8 @@ pub async fn generate_payload(
 
     let posts = client.fetch_posts(&did, POST_LIMT).await?;
 
-    let responses = vec![];
+    let mut responses = vec![];
+    let schema_uid = get_schema_uid()?;
     for feed_post in posts {
         let post_view = feed_post.data.post.data;
         let post_uri = post_view.uri;
@@ -136,7 +137,21 @@ pub async fn generate_payload(
                         ),
                     );
 
-                    // TODO: build up responses here
+                    let reply_data = ReplyData {
+                        author_did: reply.author.did.as_str().to_string(),
+                        reply_text: record.text.clone(),
+                        reply_uri: reply.uri.clone(),
+                        parent_post_uri: post_uri.clone(),
+                        timestamp,
+                    };
+
+                    match build_attestation_payload(reply_data, schema_uid) {
+                        Ok(response) => responses.push(response),
+                        Err(e) => host::log(
+                            LogLevel::Error,
+                            &format!("Failed to build attestation: {}", e),
+                        ),
+                    }
                 }
             }
         } else {
@@ -162,6 +177,15 @@ pub async fn generate_payload(
     }
 
     Ok(responses)
+}
+
+fn get_schema_uid() -> anyhow::Result<FixedBytes<32>> {
+    let schema_str = std::env::var("WAVS_ENV_EAS_SCHEMA_UID")
+        .map_err(|_| anyhow::anyhow!("WAVS_ENV_EAS_SCHEMA_UID not set"))?;
+
+    schema_str
+        .parse()
+        .map_err(|e| anyhow::anyhow!("Invalid schema UID: {}", e))
 }
 
 export!(Component);
