@@ -4,6 +4,7 @@ pragma solidity 0.8.27;
 import {IEAS, AttestationRequest} from "@ethereum-attestation-service/eas-contracts/contracts/IEAS.sol";
 import {IWavsServiceHandler} from "@wavs/src/eigenlayer/ecdsa/interfaces/IWavsServiceHandler.sol";
 import {IWavsServiceManager} from "@wavs/src/eigenlayer/ecdsa/interfaces/IWavsServiceManager.sol";
+import {IAtProtocolTypes} from "./IAtProtocolTypes.sol";
 
 /// @title EASAttester
 /// @notice Receives WAVS component outputs and creates EAS attestations

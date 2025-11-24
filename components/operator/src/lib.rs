@@ -1,11 +1,14 @@
 mod at_protocol_client;
+mod attestation;
 
+use alloy_primitives::FixedBytes;
 use atrium_api::{app::bsky::feed::post, types::TryFromUnknown};
 use serde::{Deserialize, Serialize};
 use wstd::runtime::block_on;
 
 use crate::{
     at_protocol_client::AtProtocolClient,
+    attestation::{build_attestation_payload, ReplyData},
     host::LogLevel,
     wasi::keyvalue::store::{self, Bucket},
     wavs::{operator::input::TriggerData, types::events::TriggerDataCron},
