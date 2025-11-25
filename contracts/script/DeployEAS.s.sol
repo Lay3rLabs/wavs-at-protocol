@@ -32,7 +32,7 @@ contract DeployEAS is Script {
         string memory _schemaJson = "schema";
 
         SchemaRegistry schemaRegistry = new SchemaRegistry();
-        _contractsJson.serialize("SchemaRegistry", schemaRegistry.toChecksumHexString());
+        _contractsJson.serialize("SchemaRegistry", address(schemaRegistry).toChecksumHexString());
         console.log("SchemaRegistry deployed at:", address(schemaRegistry));
 
         EAS eas = new EAS(ISchemaRegistry(address(schemaRegistry)));

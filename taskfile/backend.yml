@@ -57,6 +57,7 @@ tasks:
         echo "Starting IPFS node with API on port {{.IPFS_API_PORT}} and Gateway on port {{.IPFS_GATEWAY_PORT}}"
       - |
         {{.DOCKER_SUDO}} docker compose --file "{{.DOCKER_DIR}}/ipfs.yml" up --force-recreate -d
+      - sleep 2
       - task: configure-ipfs-gateway
 
   configure-ipfs-gateway:
