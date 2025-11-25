@@ -1,27 +1,26 @@
 use alloy_primitives::{Address, FixedBytes, U256};
-use alloy_sol_types::SolValue;
+use alloy_sol_types::{sol, SolValue};
 use anyhow::Result;
 
 use crate::wavs::operator::output::WasmResponse;
 
-pub mod eas {
-    use alloy_sol_types::sol;
+sol! {
+    struct AttestationRequestData {
+        address recipient;
+        uint64 expirationTime;
+        bool revocable;
+        bytes32 refUID;
+        bytes data;
+        uint256 value;
+    }
 
-    sol!(
-        #[sol(rpc)]
-        #[derive(Debug)]
-        "../../../contracts/node_modules/@ethereum-attestation-service/eas-contracts/contracts/IEAS.sol"
-    );
+    struct AttestationRequest {
+        bytes32 schema;
+        AttestationRequestData data;
+    }
 }
 
-pub mod at_types {
-    use alloy_sol_types::sol;
-
-    sol!(
-        #[derive(Debug)]
-        "../../../contracts/src/eas/IAtProtocolTypes.sol"
-    );
-}
+sol!("../../contracts/src/eas/IAtProtocolTypes.sol");
 
 pub struct ReplyData {
     pub author_did: String,
@@ -35,7 +34,7 @@ pub fn build_attestation_payload(
     reply: ReplyData,
     schema_uid: FixedBytes<32>,
 ) -> Result<WasmResponse> {
-    let attestation_data = at_types::IAtProtocolTypes::AtProtocolAttestationData {
+    let attestation_data = IAtProtocolTypes::AtProtocolAttestationData {
         did: reply.author_did,
         post: reply.reply_text,
         replyUri: reply.reply_uri.clone(),
@@ -43,9 +42,9 @@ pub fn build_attestation_payload(
         timestamp: reply.timestamp,
     };
 
-    let request = eas::IEAS::AttestationRequest {
+    let request = AttestationRequest {
         schema: schema_uid,
-        data: eas::IEAS::AttestationRequestData {
+        data: AttestationRequestData {
             recipient: Address::ZERO,
             expirationTime: 0,
             revocable: true,
