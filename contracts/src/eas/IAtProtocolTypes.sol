@@ -10,3 +10,7 @@ interface IAtProtocolTypes {
         uint64 timestamp;
     }
 }
+
+library AtProtocolSchema {
+    string internal constant SCHEMA = "string did,string post,string replyUri,string parentPostUri,uint64 timestamp";
+}
