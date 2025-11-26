@@ -79,3 +79,10 @@ tasks:
           --private-key {{.DEPLOYER_PRIVATE_KEY}} \
           --sig "run(address)" {{.POA_ADDRESS}} \
           --broadcast
+
+        SCHEMA_UID=$(jq -r '.schema.uid' deployments/eas/eas_deploy.json)
+        if [ -f ../.env ]; then
+          sed -i '/^WAVS_ENV_EAS_SCHEMA_UID=/d' ../.env
+        fi
+        echo "WAVS_ENV_EAS_SCHEMA_UID=$SCHEMA_UID" >> ../.env
+        echo "Schema UID written to .env: $SCHEMA_UID"

@@ -104,7 +104,7 @@ tasks:
         task cli:wavs -- {{.SERVICE_JSON_CMD}} workflow component --id {{.WORKFLOW_ID}} set-source-uri --uri "ipfs://{{.OPERATOR_CID}}"
 
         task cli:wavs -- {{.SERVICE_JSON_CMD}} workflow component --id {{.WORKFLOW_ID}} permissions --http-hosts '*' --file-system true
-        task cli:wavs -- {{.SERVICE_JSON_CMD}} workflow component --id {{.WORKFLOW_ID}} env --values "WAVS_ENV_OPERATOR_TARGET_HANDLE,WAVS_ENV_EAS_SCHEMA_UID"
+        task cli:wavs -- {{.SERVICE_JSON_CMD}} workflow component --id {{.WORKFLOW_ID}} env --values "WAVS_ENV_OPERATOR_TARGET_HANDLE" --values "WAVS_ENV_EAS_SCHEMA_UID"
 
         task cli:wavs -- {{.SERVICE_JSON_CMD}} manager set-evm --chain {{.SUBMIT_CHAIN}} --address {{.POA_ADDRESS}}
 
@@ -179,8 +179,17 @@ tasks:
     requires:
       vars: [POA_ADDRESS, WEIGHT, RPC_URL]
     vars:
+      OPERATOR_NUM: "{{index .MATCH 0}}"
+      OPERATOR_MNEMONIC:
+        sh: task backend:get-wavs-operator-mnemonic-{{index .MATCH 0}}
       OPERATOR_ADDRESS:
         sh: task backend:get-wavs-operator-address-{{index .MATCH 0}}
+      SIGNING_KEY_ADDRESS:
+        sh: task backend:get-wavs-operator-signing-key-{{index .MATCH 0}}
+      SIGNING_KEY_PK:
+        sh: cast wallet private-key --mnemonic "$(task backend:get-wavs-operator-mnemonic-{{index .MATCH 0}})" --mnemonic-index 1
+      OPERATOR_PK:
+        sh: cast wallet private-key --mnemonic "$(task backend:get-wavs-operator-mnemonic-{{index .MATCH 0}})"
     cmds:
       - |
         cast send "{{.POA_ADDRESS}}" \
@@ -189,6 +198,21 @@ tasks:
           "{{.WEIGHT}}" \
           --rpc-url {{.RPC_URL}} \
           --private-key {{.DEPLOYER_PRIVATE_KEY}}
+      - |
+        cast send {{.OPERATOR_ADDRESS}} \
+          --value 1ether \
+          --rpc-url {{.RPC_URL}} \
+          --private-key {{.DEPLOYER_PRIVATE_KEY}}
+      - |
+        ENCODED=$(cast abi-encode "f(address)" "{{.OPERATOR_ADDRESS}}")
+        HASH=$(cast keccak256 "$ENCODED")
+        SIGNATURE=$(cast wallet sign --no-hash --private-key {{.SIGNING_KEY_PK}} "$HASH")
+        cast send "{{.POA_ADDRESS}}" \
+          'updateOperatorSigningKey(address,bytes)' \
+          "{{.SIGNING_KEY_ADDRESS}}" \
+          "$SIGNATURE" \
+          --rpc-url {{.RPC_URL}} \
+          --private-key {{.OPERATOR_PK}}
 
   register-service:
     vars:
