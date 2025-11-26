@@ -4,6 +4,7 @@ use anyhow::Result;
 
 use crate::wavs::operator::output::WasmResponse;
 
+// https://github.com/ethereum-attestation-service/eas-contracts/blob/9c5ffa8b4c79e78361e1b3526257a7945dde0d61/contracts/IEAS.sol#L9-L17
 sol! {
     struct AttestationRequestData {
         address recipient;
