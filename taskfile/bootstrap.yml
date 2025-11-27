@@ -16,10 +16,9 @@ tasks:
       - task: build-service
       - task: upload-service
       - task: set-service-uri
-      # Register operators BEFORE deploying service so signing keys are set up first
+      - task: deploy-service
       - task: register-operators
       - task: update-quorum
-      - task: deploy-service
       - task: register-service
       - echo "✅ Bootstrap complete!"
 
@@ -195,12 +194,10 @@ tasks:
       - task cli:wavs -- deploy-service --home /wavs-home --service-uri {{.SERVICE_URI}} --wavs-endpoint {{.WAVS_ENDPOINT}}
 
   register-operators:
-    desc: "Register operators with POA contract"
+    desc: "Register operators with POA contract using poa-middleware"
     vars:
       OPERATORS_RANGE:
         sh: seq 1 {{.ACTIVE_WAVS_COUNT | default "1"}}
-      POA_ADDRESS:
-        sh: jq -r '.addresses.POAStakeRegistry' contracts/deployments/poa-ecdsa/poa_deploy.json
       RPC_URL:
         sh: task backend:get-evm-rpc-url-1
       WEIGHT: 100
@@ -208,76 +205,57 @@ tasks:
       - for: { var: OPERATORS_RANGE }
         task: register-operator-{{.ITEM}}
         vars:
-          POA_ADDRESS: "{{.POA_ADDRESS}}"
           RPC_URL: "{{.RPC_URL}}"
           WEIGHT: "{{.WEIGHT}}"
     cmds:
       - echo "✅ Operators registered"
 
   update-quorum:
-    desc: "Update quorum configuration for POA contract"
+    desc: "Update quorum configuration using poa-middleware"
     vars:
-      POA_ADDRESS:
-        sh: jq -r '.addresses.POAStakeRegistry' contracts/deployments/poa-ecdsa/poa_deploy.json
       RPC_URL:
         sh: task backend:get-evm-rpc-url-1
       QUORUM_NUMERATOR: "{{.QUORUM_NUMERATOR | default 1}}"
       QUORUM_DENOMINATOR: "{{.QUORUM_DENOMINATOR | default 2}}"
     cmds:
       - echo "🔧 Setting quorum to {{.QUORUM_NUMERATOR}}/{{.QUORUM_DENOMINATOR}}..."
-      - |
-        cast send "{{.POA_ADDRESS}}" \
-          'updateQuorum(uint256,uint256)' \
-          "{{.QUORUM_NUMERATOR}}" \
-          "{{.QUORUM_DENOMINATOR}}" \
-          --rpc-url {{.RPC_URL}} \
-          --private-key {{.DEPLOYER_PRIVATE_KEY}}
+      - '{{.DOCKER_SUDO}} docker run --rm --network host -e DEPLOY_ENV={{.DEPLOY_ENV}} -e RPC_URL={{.RPC_URL}} -e FUNDED_KEY={{.DEPLOYER_PRIVATE_KEY}} -v {{.POA_NODES_DIR}}:/root/.nodes {{.POA_MIDDLEWARE_DOCKER_IMAGE}} owner_operation updateQuorum {{.QUORUM_NUMERATOR}} {{.QUORUM_DENOMINATOR}}'
       - echo "✅ Quorum updated"
 
   register-operator-*:
     requires:
-      vars: [POA_ADDRESS, WEIGHT, RPC_URL]
+      vars: [WEIGHT, RPC_URL]
     vars:
-      WAVS_INSTANCE: "{{index .MATCH 0}}"
+      WAVS_INSTANCE: '{{index .MATCH 0}}'
+      WAVS_ENDPOINT:
+        sh: task backend:get-wavs-endpoint-{{.WAVS_INSTANCE}}
+      POA_ADDRESS:
+        sh: jq -r '.addresses.POAStakeRegistry' contracts/deployments/poa-ecdsa/poa_deploy.json
+      CHAIN_NAME:
+        sh: task backend:get-chain-name-1
       OPERATOR_MNEMONIC:
         sh: task backend:get-wavs-operator-mnemonic-{{.WAVS_INSTANCE}}
       OPERATOR_ADDRESS:
         sh: task backend:get-wavs-operator-address-{{.WAVS_INSTANCE}}
       OPERATOR_PK:
-        sh: cast wallet private-key --mnemonic "$(task backend:get-wavs-operator-mnemonic-{{.WAVS_INSTANCE}})"
-      SIGNING_KEY_ADDRESS:
-        sh: task backend:get-wavs-operator-signing-key-{{.WAVS_INSTANCE}}
+        sh: 'cast wallet private-key --mnemonic "$(task backend:get-wavs-operator-mnemonic-{{.WAVS_INSTANCE}})"'
+      HD_INDEX:
+        sh: |
+          curl -s -X POST "{{.WAVS_ENDPOINT}}/services/signer" \
+            -H "Content-Type: application/json" \
+            -d '{"service_manager":{"evm":{"chain":"{{.CHAIN_NAME}}","address":"{{.POA_ADDRESS}}"}}}' | jq -rc '.secp256k1.hd_index'
       SIGNING_KEY_PK:
-        sh: cast wallet private-key --mnemonic "$(task backend:get-wavs-operator-mnemonic-{{.WAVS_INSTANCE}})" --mnemonic-index 1
+        sh: 'cast wallet private-key --mnemonic "$(task backend:get-wavs-operator-mnemonic-{{.WAVS_INSTANCE}})" --mnemonic-index {{.HD_INDEX}}'
     cmds:
-      - |
-        cast send "{{.POA_ADDRESS}}" \
-          'registerOperator(address,uint256)' \
-          "{{.OPERATOR_ADDRESS}}" \
-          "{{.WEIGHT}}" \
-          --rpc-url {{.RPC_URL}} \
-          --private-key {{.DEPLOYER_PRIVATE_KEY}}
+      - 'echo "📝 Registering operator {{.WAVS_INSTANCE}}: {{.OPERATOR_ADDRESS}}"'
+      - '{{.DOCKER_SUDO}} docker run --rm --network host -e DEPLOY_ENV={{.DEPLOY_ENV}} -e RPC_URL={{.RPC_URL}} -e FUNDED_KEY={{.DEPLOYER_PRIVATE_KEY}} -v {{.POA_NODES_DIR}}:/root/.nodes {{.POA_MIDDLEWARE_DOCKER_IMAGE}} owner_operation registerOperator {{.OPERATOR_ADDRESS}} {{.WEIGHT}}'
       - |
         cast send {{.OPERATOR_ADDRESS}} \
           --value 1ether \
           --rpc-url {{.RPC_URL}} \
           --private-key {{.DEPLOYER_PRIVATE_KEY}}
-      - |
-        # WAVS operator creates signing client at index 1 according to logs
-        echo "Operator {{.WAVS_INSTANCE}} signing key: address={{.SIGNING_KEY_ADDRESS}} (index 1)"
-
-        # Create and sign the message: signing key signs keccak256(abi.encode(operator_address))
-        ENCODED=$(cast abi-encode "f(address)" "{{.OPERATOR_ADDRESS}}")
-        HASH=$(cast keccak256 "$ENCODED")
-        SIGNATURE=$(cast wallet sign --no-hash --private-key {{.SIGNING_KEY_PK}} "$HASH")
-
-        # Transaction sent by operator, registers the signing key
-        cast send "{{.POA_ADDRESS}}" \
-          'updateOperatorSigningKey(address,bytes)' \
-          "{{.SIGNING_KEY_ADDRESS}}" \
-          "$SIGNATURE" \
-          --rpc-url {{.RPC_URL}} \
-          --private-key {{.OPERATOR_PK}}
+      - 'echo "🔑 Updating signing key for operator {{.WAVS_INSTANCE}} (HD index: {{.HD_INDEX}})"'
+      - '{{.DOCKER_SUDO}} docker run --rm --network host -e DEPLOY_ENV={{.DEPLOY_ENV}} -e RPC_URL={{.RPC_URL}} -e OPERATOR_KEY={{.OPERATOR_PK}} -e SIGNING_KEY={{.SIGNING_KEY_PK}} -v {{.POA_NODES_DIR}}:/root/.nodes {{.POA_MIDDLEWARE_DOCKER_IMAGE}} update_signing_key'
 
   register-service:
     desc: "Register service with aggregator"
