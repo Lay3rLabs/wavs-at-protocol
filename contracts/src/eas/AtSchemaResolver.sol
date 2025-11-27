@@ -20,14 +20,20 @@ contract AtSchemaResolver is SchemaResolver {
         Attestation calldata attestation,
         uint256 /* value */
     ) internal pure override returns (bool) {
-        // Decode schema data: (string did, string post)
-        (string memory did, string memory postText) = abi.decode(attestation.data, (string, string));
+        // Decode schema data: (string did, string post, string replyUri, string parentPostUri, uint64 timestamp)
+        (
+            string memory did,
+            string memory postText,
+            string memory replyUri,
+            string memory parentPostUri,
+            uint64 timestamp
+        ) = abi.decode(attestation.data, (string, string, string, string, uint64));
 
         if (bytes(did).length == 0) revert InvalidAttestation();
         if (bytes(postText).length == 0) revert InvalidAttestation();
-
-        // You can add DID format validation here (e.g., starts with "did:")
-        // require(startsWithDID(did), "Invalid DID format");
+        if (bytes(replyUri).length == 0) revert InvalidAttestation();
+        if (bytes(parentPostUri).length == 0) revert InvalidAttestation();
+        if (timestamp == 0) revert InvalidAttestation();
 
         return true; // accept
     }
