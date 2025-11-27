@@ -8,6 +8,7 @@ services:
       - RUST_LOG=${WAVS_LOG_LEVEL:-}
       - WAVS_LOG_LEVEL=${WAVS_LOG_LEVEL:-}
       - WAVS_ENV_OPERATOR_TARGET_HANDLE=${WAVS_ENV_OPERATOR_TARGET_HANDLE:-}
+      - WAVS_ENV_EAS_SCHEMA_UID=${WAVS_ENV_EAS_SCHEMA_UID:-}
     command:
       [
         "wavs",

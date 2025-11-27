@@ -18,6 +18,7 @@ tasks:
       - task: set-service-uri
       - task: register-service
       - task: register-operators
+      - task: update-quorum
       - echo "✅ Bootstrap complete!"
 
   prerequisites:
@@ -174,6 +175,26 @@ tasks:
           WEIGHT: "{{.WEIGHT}}"
     cmds:
       - echo "✅ Operators registered"
+
+  update-quorum:
+    desc: "Update quorum configuration for POA contract"
+    vars:
+      POA_ADDRESS:
+        sh: jq -r '.addresses.POAStakeRegistry' contracts/deployments/poa-ecdsa/poa_deploy.json
+      RPC_URL:
+        sh: task backend:get-evm-rpc-url-1
+      QUORUM_NUMERATOR: "{{.QUORUM_NUMERATOR | default 1}}"
+      QUORUM_DENOMINATOR: "{{.QUORUM_DENOMINATOR | default 2}}"
+    cmds:
+      - echo "🔧 Setting quorum to {{.QUORUM_NUMERATOR}}/{{.QUORUM_DENOMINATOR}}..."
+      - |
+        cast send "{{.POA_ADDRESS}}" \
+          'updateQuorum(uint256,uint256)' \
+          "{{.QUORUM_NUMERATOR}}" \
+          "{{.QUORUM_DENOMINATOR}}" \
+          --rpc-url {{.RPC_URL}} \
+          --private-key {{.DEPLOYER_PRIVATE_KEY}}
+      - echo "✅ Quorum updated"
 
   register-operator-*:
     requires:
