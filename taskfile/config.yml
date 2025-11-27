@@ -23,6 +23,7 @@ vars:
   DEPLOYMENTS_ARTIFACTS_PATH: '{{joinPath .ARTIFACTS_PATH "deployments"}}'
   SERVICE_OUTPUT_DIR: '{{joinPath .ARTIFACTS_PATH "service"}}'
   SERVICE_JSON_PATH: '{{joinPath .SERVICE_OUTPUT_DIR "service.json"}}'
+  TEMP_SERVICE_HASH_JSON_PATH: '{{joinPath .DEPLOYMENTS_ARTIFACTS_PATH "service-hash.json"}}'
   WAVS_CLI_SERVICE_JSON_PATH_CONTAINER: "/wavs-at-protocol/builds/service/service.json"
   SERVICE_JSON_CMD: 'service --json true --home /wavs-home --file "{{.WAVS_CLI_SERVICE_JSON_PATH_CONTAINER}}"'
   SERVER_PID_FILE: '{{joinPath .SERVER_ARTIFACTS_PATH "server.pid"}}'
