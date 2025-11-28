@@ -63,3 +63,26 @@ tasks:
           --rpc-url {{.RPC_URL}} \
           --private-key {{.DEPLOYER_PRIVATE_KEY}} \
           --broadcast
+
+  deploy-eas:
+    desc: "Deploy EAS contracts (requires POA middleware deployed first)"
+    dir: contracts
+    vars:
+      RPC_URL:
+        sh: task backend:get-evm-rpc-url-1
+      POA_ADDRESS:
+        sh: jq -r '.addresses.POAStakeRegistry' deployments/poa-ecdsa/poa_deploy.json
+    cmds:
+      - |
+        forge script script/DeployEAS.s.sol:DeployEAS \
+          --rpc-url {{.RPC_URL}} \
+          --private-key {{.DEPLOYER_PRIVATE_KEY}} \
+          --sig "run(address)" {{.POA_ADDRESS}} \
+          --broadcast
+
+        SCHEMA_UID=$(jq -r '.schema.uid' deployments/eas/eas_deploy.json)
+        if [ -f ../.env ]; then
+          sed -i '/^WAVS_ENV_EAS_SCHEMA_UID=/d' ../.env
+        fi
+        echo "WAVS_ENV_EAS_SCHEMA_UID=$SCHEMA_UID" >> ../.env
+        echo "Schema UID written to .env: $SCHEMA_UID"

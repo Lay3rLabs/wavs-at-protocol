@@ -1,11 +1,14 @@
 mod at_protocol_client;
+mod attestation;
 
+use alloy_primitives::FixedBytes;
 use atrium_api::{app::bsky::feed::post, types::TryFromUnknown};
 use serde::{Deserialize, Serialize};
 use wstd::runtime::block_on;
 
 use crate::{
     at_protocol_client::AtProtocolClient,
+    attestation::{build_attestation_payload, ReplyData},
     host::LogLevel,
     wasi::keyvalue::store::{self, Bucket},
     wavs::{operator::input::TriggerData, types::events::TriggerDataCron},
@@ -25,6 +28,7 @@ const POSTS_KEY: &str = "posts";
 const DID_KEY: &str = "did";
 const REPLIES_KEY_PREFIX: &str = "replies";
 const POST_TTL_NANOS: u64 = 1_209_600_000_000_000; // 2 weeks in nanos
+const POST_LIMT: u32 = 20;
 
 #[derive(Serialize, Deserialize)]
 struct PostConfig {
@@ -40,7 +44,7 @@ impl PostConfig {
 struct Component;
 
 impl Guest for Component {
-    fn run(action: TriggerAction) -> std::result::Result<Vec<WasmResponse>, String> {
+    fn run(action: TriggerAction) -> std::result::Result<Option<WasmResponse>, String> {
         let target_handle = std::env::var("WAVS_ENV_OPERATOR_TARGET_HANDLE").map_err(|_| {
             "No target_handle provided (set WAVS_ENV_OPERATOR_TARGET_HANDLE)".to_string()
         })?;
@@ -72,7 +76,7 @@ pub async fn generate_payload(
     timestamp: u64,
     did_bucket: Bucket,
     posts_bucket: Bucket,
-) -> anyhow::Result<Vec<WasmResponse>> {
+) -> anyhow::Result<Option<WasmResponse>> {
     // resolve the monitoring username to DID
     let did = if let Some(cached_did) = did_bucket.get(&target_handle)? {
         String::from_utf8(cached_did)?
@@ -86,9 +90,9 @@ pub async fn generate_payload(
         &format!("Resolved target handle {} to DID {did}", &target_handle),
     );
 
-    let posts = client.fetch_posts(&did).await?;
+    let posts = client.fetch_posts(&did, POST_LIMT).await?;
 
-    let responses = vec![];
+    let schema_uid = get_schema_uid()?;
     for feed_post in posts {
         let post_view = feed_post.data.post.data;
         let post_uri = post_view.uri;
@@ -132,7 +136,21 @@ pub async fn generate_payload(
                         ),
                     );
 
-                    // TODO: build up responses here
+                    let reply_data = ReplyData {
+                        author_did: reply.author.did.as_str().to_string(),
+                        reply_text: record.text.clone(),
+                        reply_uri: reply.uri.clone(),
+                        parent_post_uri: post_uri.clone(),
+                        timestamp,
+                    };
+
+                    match build_attestation_payload(reply_data, schema_uid) {
+                        Ok(response) => return Ok(Some(response)),
+                        Err(e) => host::log(
+                            LogLevel::Error,
+                            &format!("Failed to build attestation: {}", e),
+                        ),
+                    }
                 }
             }
         } else {
@@ -157,7 +175,16 @@ pub async fn generate_payload(
         }
     }
 
-    Ok(responses)
+    Ok(None)
+}
+
+fn get_schema_uid() -> anyhow::Result<FixedBytes<32>> {
+    let schema_str = std::env::var("WAVS_ENV_EAS_SCHEMA_UID")
+        .map_err(|_| anyhow::anyhow!("WAVS_ENV_EAS_SCHEMA_UID not set"))?;
+
+    schema_str
+        .parse()
+        .map_err(|e| anyhow::anyhow!("Invalid schema UID: {}", e))
 }
 
 export!(Component);
