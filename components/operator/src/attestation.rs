@@ -50,7 +50,7 @@ pub fn build_attestation_payload(
             expirationTime: 0,
             revocable: true,
             refUID: FixedBytes::ZERO,
-            data: attestation_data.abi_encode().into(),
+            data: attestation_data.abi_encode_params().into(),
             value: U256::ZERO,
         },
     };
