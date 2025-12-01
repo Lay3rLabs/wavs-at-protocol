@@ -44,7 +44,7 @@ impl PostConfig {
 struct Component;
 
 impl Guest for Component {
-    fn run(action: TriggerAction) -> std::result::Result<Option<WasmResponse>, String> {
+    fn run(action: TriggerAction) -> std::result::Result<Vec<WasmResponse>, String> {
         let target_handle = std::env::var("WAVS_ENV_OPERATOR_TARGET_HANDLE").map_err(|_| {
             "No target_handle provided (set WAVS_ENV_OPERATOR_TARGET_HANDLE)".to_string()
         })?;
@@ -76,7 +76,7 @@ pub async fn generate_payload(
     timestamp: u64,
     did_bucket: Bucket,
     posts_bucket: Bucket,
-) -> anyhow::Result<Option<WasmResponse>> {
+) -> anyhow::Result<Vec<WasmResponse>> {
     // resolve the monitoring username to DID
     let did = if let Some(cached_did) = did_bucket.get(&target_handle)? {
         String::from_utf8(cached_did)?
@@ -92,6 +92,7 @@ pub async fn generate_payload(
 
     let posts = client.fetch_posts(&did, POST_LIMT).await?;
 
+    let mut responses = vec![];
     let schema_uid = get_schema_uid()?;
     for feed_post in posts {
         let post_view = feed_post.data.post.data;
@@ -145,7 +146,7 @@ pub async fn generate_payload(
                     };
 
                     match build_attestation_payload(reply_data, schema_uid) {
-                        Ok(response) => return Ok(Some(response)),
+                        Ok(response) => responses.push(response),
                         Err(e) => host::log(
                             LogLevel::Error,
                             &format!("Failed to build attestation: {}", e),
@@ -175,7 +176,7 @@ pub async fn generate_payload(
         }
     }
 
-    Ok(None)
+    Ok(responses)
 }
 
 fn get_schema_uid() -> anyhow::Result<FixedBytes<32>> {

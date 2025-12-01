@@ -23,8 +23,10 @@ overflow-checks = true
 
 [workspace.dependencies]
 # WAVS
-wavs-types = { version = "2.0.0-rc.5", features = ["full"] }
-wavs-wasi-utils = "=2.2.0"
+wavs-types = { version = "=2.0.0-rc.5", default-features = false, features = [
+    "full",
+] }
+wavs-wasi-utils = "2.3.0"
 
 # Error handling
 anyhow = "1.0.98"
