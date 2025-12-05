@@ -11,7 +11,10 @@ use crate::{
     attestation::{build_attestation_payload, ReplyData},
     host::LogLevel,
     wasi::keyvalue::store::{self, Bucket},
-    wavs::{operator::input::TriggerData, types::events::TriggerDataCron},
+    wavs::{
+        operator::input::TriggerData,
+        types::events::{TriggerDataAtprotoEvent, TriggerDataCron},
+    },
 };
 
 wit_bindgen::generate!({
@@ -28,7 +31,7 @@ const POSTS_KEY: &str = "posts";
 const DID_KEY: &str = "did";
 const REPLIES_KEY_PREFIX: &str = "replies";
 const POST_TTL_NANOS: u64 = 1_209_600_000_000_000; // 2 weeks in nanos
-const POST_LIMT: u32 = 20;
+const POST_LIMIT: u32 = 20;
 
 #[derive(Serialize, Deserialize)]
 struct PostConfig {
@@ -65,6 +68,36 @@ impl Guest for Component {
                     .map_err(|e| e.to_string())
                 })
             }
+            TriggerData::AtprotoEvent(TriggerDataAtprotoEvent {
+                sequence: _,
+                timestamp,
+                repo,
+                collection,
+                rkey,
+                action,
+                cid: _,
+                record_data,
+            }) => {
+                let client = AtProtocolClient::new();
+                let timestamp: u64 = timestamp
+                    .try_into()
+                    .map_err(|_| "Invalid timestamp for atproto event".to_string())?;
+
+                block_on(async move {
+                    handle_atproto_event(
+                        client,
+                        target_handle,
+                        timestamp,
+                        repo,
+                        collection,
+                        rkey,
+                        action,
+                        record_data,
+                    )
+                    .await
+                    .map_err(|e| e.to_string())
+                })
+            }
             _ => unimplemented!("Trigger data variant not implemented"),
         }
     }
@@ -90,7 +123,7 @@ pub async fn generate_payload(
         &format!("Resolved target handle {} to DID {did}", &target_handle),
     );
 
-    let posts = client.fetch_posts(&did, POST_LIMT).await?;
+    let posts = client.fetch_posts(&did, POST_LIMIT).await?;
 
     let mut responses = vec![];
     let schema_uid = get_schema_uid()?;
@@ -177,6 +210,182 @@ pub async fn generate_payload(
     }
 
     Ok(responses)
+}
+
+pub async fn handle_atproto_event(
+    client: AtProtocolClient,
+    target_handle: String,
+    timestamp: u64,
+    repo: String,
+    collection: String,
+    rkey: String,
+    action: String,
+    _record_data: Option<String>,
+) -> anyhow::Result<Vec<WasmResponse>> {
+    // Only process post creation events
+    if collection != "app.bsky.feed.post" || action != "create" {
+        host::log(
+            LogLevel::Info,
+            &format!(
+                "Ignoring event: collection={}, action={}",
+                collection, action
+            ),
+        );
+        return Ok(vec![]);
+    }
+
+    // Construct the post URI from the event data (repo already includes full DID prefix)
+    let post_uri = format!("at://{}/app.bsky.feed.post/{}", repo, rkey);
+
+    host::log(
+        LogLevel::Info,
+        &format!("Processing post event for URI: {}", post_uri),
+    );
+
+    // Check if this post has a parent (is a reply)
+    let parent_uri = match client.get_parent_post_uri(&post_uri).await {
+        Ok(Some(parent)) => {
+            host::log(
+                LogLevel::Info,
+                &format!("Post is a reply to parent: {}", parent),
+            );
+            parent
+        }
+        Ok(None) => {
+            host::log(LogLevel::Info, "Post is not a reply, skipping");
+            return Ok(vec![]);
+        }
+        Err(e) => {
+            host::log(
+                LogLevel::Error,
+                &format!("Error checking parent post: {}", e),
+            );
+            return Ok(vec![]);
+        }
+    };
+
+    // Get the parent post's author DID
+    let _parent_post_record = match client.get_post_record(&parent_uri).await {
+        Ok(record) => record,
+        Err(e) => {
+            host::log(
+                LogLevel::Error,
+                &format!("Error fetching parent post record: {}", e),
+            );
+            return Ok(vec![]);
+        }
+    };
+
+    // Extract the parent author's DID from the parent post URI
+    // The URI format is: at://did:plc:.../app.bsky.feed.post/...
+    let parent_did = match extract_did_from_uri(&parent_uri) {
+        Ok(did) => did,
+        Err(e) => {
+            host::log(
+                LogLevel::Error,
+                &format!("Error extracting DID from parent URI: {}", e),
+            );
+            return Ok(vec![]);
+        }
+    };
+
+    // Get the handle for the parent post's author
+    let parent_handle = match client.fetch_handle(&parent_did).await {
+        Ok(handle) => {
+            host::log(
+                LogLevel::Info,
+                &format!("Parent post author handle: {}", handle),
+            );
+            handle
+        }
+        Err(e) => {
+            host::log(
+                LogLevel::Error,
+                &format!("Error fetching handle for parent author: {}", e),
+            );
+            return Ok(vec![]);
+        }
+    };
+
+    // Check if the parent post is by the targeted handle
+    if parent_handle != target_handle {
+        host::log(
+            LogLevel::Info,
+            &format!(
+                "Parent post author '{}' does not match target handle '{}', skipping",
+                parent_handle, target_handle
+            ),
+        );
+        return Ok(vec![]);
+    }
+
+    host::log(
+        LogLevel::Info,
+        &format!("Parent post is by targeted handle! Creating response for reply",),
+    );
+
+    // Get the current post's record for the reply text
+    let current_post_record = match client.get_post_record(&post_uri).await {
+        Ok(record) => record,
+        Err(e) => {
+            host::log(
+                LogLevel::Error,
+                &format!("Error fetching current post record: {}", e),
+            );
+            return Ok(vec![]);
+        }
+    };
+
+    // Extract the author's DID from the current post URI
+    let author_did = match extract_did_from_uri(&post_uri) {
+        Ok(did) => did,
+        Err(e) => {
+            host::log(
+                LogLevel::Error,
+                &format!("Error extracting DID from post URI: {}", e),
+            );
+            return Ok(vec![]);
+        }
+    };
+
+    // Create the reply data
+    let reply_data = ReplyData {
+        author_did,
+        reply_text: current_post_record.text.clone(),
+        reply_uri: post_uri.clone(),
+        parent_post_uri: parent_uri.clone(),
+        timestamp,
+    };
+
+    // Build and return the attestation
+    let schema_uid = get_schema_uid()?;
+    match build_attestation_payload(reply_data, schema_uid) {
+        Ok(response) => {
+            host::log(
+                LogLevel::Info,
+                &format!("Created attestation for reply to {}", target_handle),
+            );
+            Ok(vec![response])
+        }
+        Err(e) => {
+            host::log(
+                LogLevel::Error,
+                &format!("Failed to build attestation: {}", e),
+            );
+            Ok(vec![])
+        }
+    }
+}
+
+/// Extract DID from an ATProto URI
+/// URI format: at://did:.../collection/rkey
+fn extract_did_from_uri(uri: &str) -> anyhow::Result<String> {
+    let parts: Vec<&str> = uri.split('/').collect();
+    if parts.len() >= 3 && parts[0] == "at:" {
+        Ok(parts[2].to_string())
+    } else {
+        Err(anyhow::anyhow!("Invalid ATProto URI format: {}", uri))
+    }
 }
 
 fn get_schema_uid() -> anyhow::Result<FixedBytes<32>> {

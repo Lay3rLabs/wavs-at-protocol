@@ -73,7 +73,7 @@ tasks:
     internal: true
     deps: [clean-wit]
     vars:
-      BRANCH: '{{.BRANCH | default "main"}}'
+      BRANCH: '{{.BRANCH | default "at-protocol-triggers"}}'
       TEMP_CLONE_PATH: ".temp-clone"
     cmds:
       - echo "Downloading WIT worlds from {{.BRANCH}} branch"
@@ -81,6 +81,6 @@ tasks:
       - mkdir -p "{{.TEMP_CLONE_PATH}}"
       - rm -rf "{{.WIT_DEFINITIONS_DIR}}"
       - mkdir -p "{{.WIT_DEFINITIONS_DIR}}"
-      - git -C "{{.TEMP_CLONE_PATH}}" clone --depth=1 --branch {{.BRANCH}} --single-branch https://github.com/Lay3rLabs/wavs-wasi.git
-      - cp -R "{{.TEMP_CLONE_PATH}}"/wavs-wasi/wit-definitions/* "{{.WIT_DEFINITIONS_DIR}}/"
+      - git -C "{{.TEMP_CLONE_PATH}}" clone --depth=1 --branch {{.BRANCH}} --single-branch https://github.com/Lay3rLabs/wavs.git
+      - cp -R "{{.TEMP_CLONE_PATH}}"/wavs/wit-definitions/* "{{.WIT_DEFINITIONS_DIR}}/"
       - rm -rf "{{.TEMP_CLONE_PATH}}"

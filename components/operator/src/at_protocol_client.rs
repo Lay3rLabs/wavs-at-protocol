@@ -3,9 +3,11 @@ use atrium_api::{
         defs::{FeedViewPost, PostViewData, ThreadViewPostRepliesItem},
         get_author_feed,
         get_post_thread::{self, OutputThreadRefs},
+        get_posts, post,
     },
     com::atproto::identity::resolve_handle,
-    types::{Object, Union},
+    com::atproto::repo::describe_repo,
+    types::{Object, TryFromUnknown, Union},
 };
 use wavs_wasi_utils::http::{fetch_json, http_request_get};
 
@@ -105,5 +107,38 @@ impl AtProtocolClient {
             },
             _ => Err(anyhow::anyhow!("Could not parse post thread: {}", uri)),
         }
+    }
+
+    /// Fetch a specific post record by URI
+    pub async fn get_post_record(&self, uri: &str) -> anyhow::Result<post::Record> {
+        let url = format!("{}/{}?uris={uri}", self.api_base, get_posts::NSID);
+
+        let request = http_request_get(&url)?;
+        let response: get_posts::Output = fetch_json(request).await?;
+
+        if let Some(post_data) = response.data.posts.into_iter().next() {
+            Ok(TryFromUnknown::try_from_unknown(post_data.data.record)?)
+        } else {
+            Err(anyhow::anyhow!("Post not found: {}", uri))
+        }
+    }
+
+    /// Check if a post is a reply to another post
+    /// Returns the parent URI if it exists, None otherwise
+    pub async fn get_parent_post_uri(&self, uri: &str) -> anyhow::Result<Option<String>> {
+        let post_record = self.get_post_record(uri).await?;
+        Ok(post_record.reply.clone().map(|r| r.parent.uri.clone()))
+    }
+
+    /// Get the handle (username) for a given DID
+    /// This converts a DID like "did:plc:..." to a username like "alice.bsky.social"
+    /// Uses the com.atproto.repo.describeRepo endpoint to get repository information
+    pub async fn fetch_handle(&self, did: &str) -> anyhow::Result<String> {
+        let describe_url = format!("{}/{}?repo={}", self.api_base, describe_repo::NSID, did);
+
+        let request = http_request_get(&describe_url)?;
+        let response: describe_repo::Output = fetch_json(request).await?;
+
+        Ok(response.data.handle.to_string())
     }
 }
