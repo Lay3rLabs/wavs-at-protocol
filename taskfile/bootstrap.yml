@@ -70,15 +70,56 @@ tasks:
       - echo "✅ Components uploaded to operator"
 
   build-service:
-    desc: "Build service configuration using wavs-cli"
+    desc: "Build complete service configuration using wavs-cli"
     deps: [clean-service]
     vars:
-      WORKFLOW_ID: "at_protocol_poll"
-      SERVICE_JSON_CMD: "{{.SERVICE_JSON_CMD}}"
+      WORKFLOW_ID: "at_protocol_native"
       SUBMIT_CHAIN:
         sh: task backend:get-chain-name-1
+    cmds:
+      - |
+        mkdir -p {{.SERVICE_OUTPUT_DIR}}
+        task cli:wavs -- {{.SERVICE_JSON_CMD}} init --name wavs-at-protocol
+
+        # Add workflow
+        task cli:wavs -- {{.SERVICE_JSON_CMD}} workflow add --id {{.WORKFLOW_ID}}
+
+        task cli:wavs -- {{.SERVICE_JSON_CMD}} manager set-evm --chain {{.SUBMIT_CHAIN}} --address {{.POA_ADDRESS}}
+      - task: build-service-trigger
+        vars:
+          WORKFLOW_ID: "{{.WORKFLOW_ID}}"
+      - task: build-service-aggregator
+        vars:
+          WORKFLOW_ID: "{{.WORKFLOW_ID}}"
+          SUBMIT_CHAIN: "{{.SUBMIT_CHAIN}}"
+      - echo "✅ Service configuration built successfully"
+
+  build-service-trigger:
+    requires:
+      vars: [WORKFLOW_ID]
+    desc: "Build trigger component of service configuration"
+    vars:
       OPERATOR_CID:
         sh: jq -r '.cid' {{.DEPLOYMENTS_ARTIFACTS_PATH}}/operator-cid.json
+    cmds:
+      - |
+        cd "{{.REPO_ROOT}}"
+
+        echo "📝 Building trigger configuration..."
+
+        # Configure trigger
+        task cli:wavs -- {{.SERVICE_JSON_CMD}} workflow trigger --id {{.WORKFLOW_ID}} set-cron --schedule "*/30 * * * * *"
+        task cli:wavs -- {{.SERVICE_JSON_CMD}} workflow component --id {{.WORKFLOW_ID}} set-source-uri --uri "ipfs://{{.OPERATOR_CID}}"
+        task cli:wavs -- {{.SERVICE_JSON_CMD}} workflow component --id {{.WORKFLOW_ID}} permissions --http-hosts '*' --file-system true
+        task cli:wavs -- {{.SERVICE_JSON_CMD}} workflow component --id {{.WORKFLOW_ID}} env --values "WAVS_ENV_OPERATOR_TARGET_HANDLE" --values "WAVS_ENV_EAS_SCHEMA_UID"
+
+        echo "✅ Trigger configuration built"
+
+  build-service-aggregator:
+    desc: "Build aggregator component of service configuration"
+    requires:
+      vars: [WORKFLOW_ID, SUBMIT_CHAIN]
+    vars:
       AGGREGATOR_CID:
         sh: jq -r '.cid' {{.DEPLOYMENTS_ARTIFACTS_PATH}}/aggregator-cid.json
       POA_ADDRESS:
@@ -88,29 +129,16 @@ tasks:
     cmds:
       - |
         cd "{{.REPO_ROOT}}"
-        mkdir -p {{.SERVICE_OUTPUT_DIR}}
 
-        echo "📝 Building service configuration using wavs-cli..."
+        echo "📝 Building aggregator configuration..."
 
-        task cli:wavs -- {{.SERVICE_JSON_CMD}} init --name at-protocol-monitor
-
-        task cli:wavs -- {{.SERVICE_JSON_CMD}} workflow add --id {{.WORKFLOW_ID}}
-
-        task cli:wavs -- {{.SERVICE_JSON_CMD}} workflow trigger --id {{.WORKFLOW_ID}} set-cron --schedule "*/30 * * * * *"
-
+        # Configure aggregator
         task cli:wavs -- {{.SERVICE_JSON_CMD}} workflow submit --id {{.WORKFLOW_ID}} set-aggregator --url {{.WAVS_AGGREGATOR_ENDPOINT}}
         task cli:wavs -- {{.SERVICE_JSON_CMD}} workflow submit --id {{.WORKFLOW_ID}} component set-source-uri --uri "ipfs://{{.AGGREGATOR_CID}}"
-        task cli:wavs -- {{.SERVICE_JSON_CMD}} workflow submit --id {{.WORKFLOW_ID}} component config --values "evm:31337={{.EAS_ATTESTER_ADDRESS}}"
+        task cli:wavs -- {{.SERVICE_JSON_CMD}} workflow submit --id {{.WORKFLOW_ID}} component config --values "{{.SUBMIT_CHAIN}}={{.EAS_ATTESTER_ADDRESS}}"
         task cli:wavs -- {{.SERVICE_JSON_CMD}} workflow submit --id {{.WORKFLOW_ID}} component permissions --http-hosts '*' --file-system true
 
-        task cli:wavs -- {{.SERVICE_JSON_CMD}} workflow component --id {{.WORKFLOW_ID}} set-source-uri --uri "ipfs://{{.OPERATOR_CID}}"
-
-        task cli:wavs -- {{.SERVICE_JSON_CMD}} workflow component --id {{.WORKFLOW_ID}} permissions --http-hosts '*' --file-system true
-        task cli:wavs -- {{.SERVICE_JSON_CMD}} workflow component --id {{.WORKFLOW_ID}} env --values "WAVS_ENV_OPERATOR_TARGET_HANDLE" --values "WAVS_ENV_EAS_SCHEMA_UID"
-
-        task cli:wavs -- {{.SERVICE_JSON_CMD}} manager set-evm --chain {{.SUBMIT_CHAIN}} --address {{.POA_ADDRESS}}
-
-        echo "✅ Service configuration built successfully"
+        echo "✅ Aggregator configuration built"
 
   clean-service:
     desc: "Clean up service configuration"
@@ -219,14 +247,14 @@ tasks:
       QUORUM_DENOMINATOR: "{{.QUORUM_DENOMINATOR | default 2}}"
     cmds:
       - echo "🔧 Setting quorum to {{.QUORUM_NUMERATOR}}/{{.QUORUM_DENOMINATOR}}..."
-      - '{{.DOCKER_SUDO}} docker run --rm --network host -e DEPLOY_ENV={{.DEPLOY_ENV}} -e RPC_URL={{.RPC_URL}} -e FUNDED_KEY={{.DEPLOYER_PRIVATE_KEY}} -v {{.POA_NODES_DIR}}:/root/.nodes {{.POA_MIDDLEWARE_DOCKER_IMAGE}} owner_operation updateQuorum {{.QUORUM_NUMERATOR}} {{.QUORUM_DENOMINATOR}}'
+      - "{{.DOCKER_SUDO}} docker run --rm --network host -e DEPLOY_ENV={{.DEPLOY_ENV}} -e RPC_URL={{.RPC_URL}} -e FUNDED_KEY={{.DEPLOYER_PRIVATE_KEY}} -v {{.POA_NODES_DIR}}:/root/.nodes {{.POA_MIDDLEWARE_DOCKER_IMAGE}} owner_operation updateQuorum {{.QUORUM_NUMERATOR}} {{.QUORUM_DENOMINATOR}}"
       - echo "✅ Quorum updated"
 
   register-operator-*:
     requires:
       vars: [WEIGHT, RPC_URL]
     vars:
-      WAVS_INSTANCE: '{{index .MATCH 0}}'
+      WAVS_INSTANCE: "{{index .MATCH 0}}"
       WAVS_ENDPOINT:
         sh: task backend:get-wavs-endpoint-{{.WAVS_INSTANCE}}
       POA_ADDRESS:
@@ -248,14 +276,14 @@ tasks:
         sh: 'cast wallet private-key --mnemonic "$(task backend:get-wavs-operator-mnemonic-{{.WAVS_INSTANCE}})" --mnemonic-index {{.HD_INDEX}}'
     cmds:
       - 'echo "📝 Registering operator {{.WAVS_INSTANCE}}: {{.OPERATOR_ADDRESS}}"'
-      - '{{.DOCKER_SUDO}} docker run --rm --network host -e DEPLOY_ENV={{.DEPLOY_ENV}} -e RPC_URL={{.RPC_URL}} -e FUNDED_KEY={{.DEPLOYER_PRIVATE_KEY}} -v {{.POA_NODES_DIR}}:/root/.nodes {{.POA_MIDDLEWARE_DOCKER_IMAGE}} owner_operation registerOperator {{.OPERATOR_ADDRESS}} {{.WEIGHT}}'
+      - "{{.DOCKER_SUDO}} docker run --rm --network host -e DEPLOY_ENV={{.DEPLOY_ENV}} -e RPC_URL={{.RPC_URL}} -e FUNDED_KEY={{.DEPLOYER_PRIVATE_KEY}} -v {{.POA_NODES_DIR}}:/root/.nodes {{.POA_MIDDLEWARE_DOCKER_IMAGE}} owner_operation registerOperator {{.OPERATOR_ADDRESS}} {{.WEIGHT}}"
       - |
         cast send {{.OPERATOR_ADDRESS}} \
           --value 1ether \
           --rpc-url {{.RPC_URL}} \
           --private-key {{.DEPLOYER_PRIVATE_KEY}}
       - 'echo "🔑 Updating signing key for operator {{.WAVS_INSTANCE}} (HD index: {{.HD_INDEX}})"'
-      - '{{.DOCKER_SUDO}} docker run --rm --network host -e DEPLOY_ENV={{.DEPLOY_ENV}} -e RPC_URL={{.RPC_URL}} -e OPERATOR_KEY={{.OPERATOR_PK}} -e SIGNING_KEY={{.SIGNING_KEY_PK}} -v {{.POA_NODES_DIR}}:/root/.nodes {{.POA_MIDDLEWARE_DOCKER_IMAGE}} update_signing_key'
+      - "{{.DOCKER_SUDO}} docker run --rm --network host -e DEPLOY_ENV={{.DEPLOY_ENV}} -e RPC_URL={{.RPC_URL}} -e OPERATOR_KEY={{.OPERATOR_PK}} -e SIGNING_KEY={{.SIGNING_KEY_PK}} -v {{.POA_NODES_DIR}}:/root/.nodes {{.POA_MIDDLEWARE_DOCKER_IMAGE}} update_signing_key"
 
   register-service:
     desc: "Register service with aggregator"
