@@ -221,6 +221,17 @@ pub async fn handle_atproto_event(
     action: String,
     _record_data: Option<String>,
 ) -> anyhow::Result<Vec<WasmResponse>> {
+    let did_bucket = store::open(DID_KEY)?;
+
+    // Resolve and cache the target handle's DID for quick comparisons
+    let target_did = if let Some(cached_did) = did_bucket.get(&target_handle)? {
+        String::from_utf8(cached_did)?
+    } else {
+        let did = client.fetch_did(&target_handle).await?;
+        did_bucket.set(&target_handle, did.as_bytes())?;
+        did
+    };
+
     // Only process post creation events
     if collection != "app.bsky.feed.post" || action != "create" {
         host::log(
@@ -288,31 +299,13 @@ pub async fn handle_atproto_event(
         }
     };
 
-    // Get the handle for the parent post's author
-    let parent_handle = match client.fetch_handle(&parent_did).await {
-        Ok(handle) => {
-            host::log(
-                LogLevel::Info,
-                &format!("Parent post author handle: {}", handle),
-            );
-            handle
-        }
-        Err(e) => {
-            host::log(
-                LogLevel::Error,
-                &format!("Error fetching handle for parent author: {}", e),
-            );
-            return Ok(vec![]);
-        }
-    };
-
-    // Check if the parent post is by the targeted handle
-    if parent_handle != target_handle {
+    // Check if the parent post is by the targeted DID (faster than handle lookups)
+    if parent_did != target_did {
         host::log(
             LogLevel::Info,
             &format!(
                 "Parent post author '{}' does not match target handle '{}', skipping",
-                parent_handle, target_handle
+                parent_did, target_handle
             ),
         );
         return Ok(vec![]);
