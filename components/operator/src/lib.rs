@@ -211,6 +211,7 @@ pub async fn generate_payload(
     Ok(responses)
 }
 
+#[allow(clippy::too_many_arguments)]
 pub async fn handle_atproto_event(
     client: AtProtocolClient,
     target_handle: String,
@@ -219,7 +220,7 @@ pub async fn handle_atproto_event(
     collection: String,
     rkey: String,
     action: String,
-    _record_data: Option<String>,
+    record_data: Option<String>,
 ) -> anyhow::Result<Vec<WasmResponse>> {
     let did_bucket = store::open(DID_KEY)?;
 
@@ -247,41 +248,38 @@ pub async fn handle_atproto_event(
     // Construct the post URI from the event data (repo already includes full DID prefix)
     let post_uri = format!("at://{}/app.bsky.feed.post/{}", repo, rkey);
 
-    host::log(
-        LogLevel::Info,
-        &format!("Processing post event for URI: {}", post_uri),
-    );
-
-    // Check if this post has a parent (is a reply)
-    let parent_uri = match client.get_parent_post_uri(&post_uri).await {
-        Ok(Some(parent)) => {
-            host::log(
-                LogLevel::Info,
-                &format!("Post is a reply to parent: {}", parent),
-            );
-            parent
-        }
-        Ok(None) => {
-            host::log(LogLevel::Info, "Post is not a reply, skipping");
-            return Ok(vec![]);
-        }
-        Err(e) => {
+    // Parse the included record; if absent or invalid, skip without fetching
+    let current_post_record = match record_data.as_ref() {
+        Some(raw) => match serde_json::from_str::<post::Record>(raw) {
+            Ok(record) => record,
+            Err(e) => {
+                host::log(
+                    LogLevel::Error,
+                    &format!("Failed to parse record_data: {}", e),
+                );
+                return Ok(vec![]);
+            }
+        },
+        None => {
             host::log(
                 LogLevel::Error,
-                &format!("Error checking parent post: {}", e),
+                "No record_data supplied on atproto event; skipping",
             );
             return Ok(vec![]);
         }
     };
 
-    // Get the parent post's author DID
-    let _parent_post_record = match client.get_post_record(&parent_uri).await {
-        Ok(record) => record,
-        Err(e) => {
+    // Check if this post has a parent (is a reply)
+    let parent_uri = match current_post_record.reply.as_ref() {
+        Some(reply) => {
             host::log(
-                LogLevel::Error,
-                &format!("Error fetching parent post record: {}", e),
+                LogLevel::Debug,
+                &format!("Post is a reply to parent: {}", reply.parent.uri),
             );
+            reply.parent.uri.clone()
+        }
+        None => {
+            host::log(LogLevel::Debug, "Post is not a reply, skipping");
             return Ok(vec![]);
         }
     };
@@ -301,32 +299,13 @@ pub async fn handle_atproto_event(
 
     // Check if the parent post is by the targeted DID (faster than handle lookups)
     if parent_did != target_did {
-        host::log(
-            LogLevel::Info,
-            &format!(
-                "Parent post author '{}' does not match target handle '{}', skipping",
-                parent_did, target_handle
-            ),
-        );
         return Ok(vec![]);
     }
 
     host::log(
         LogLevel::Info,
-        &format!("Parent post is by targeted handle! Creating response for reply",),
+        "Parent post is by targeted handle! Creating response for reply",
     );
-
-    // Get the current post's record for the reply text
-    let current_post_record = match client.get_post_record(&post_uri).await {
-        Ok(record) => record,
-        Err(e) => {
-            host::log(
-                LogLevel::Error,
-                &format!("Error fetching current post record: {}", e),
-            );
-            return Ok(vec![]);
-        }
-    };
 
     // Extract the author's DID from the current post URI
     let author_did = match extract_did_from_uri(&post_uri) {

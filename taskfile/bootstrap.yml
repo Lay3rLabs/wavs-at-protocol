@@ -76,6 +76,8 @@ tasks:
       WORKFLOW_ID: "at_protocol_native"
       SUBMIT_CHAIN:
         sh: task backend:get-chain-name-1
+      POA_ADDRESS:
+        sh: jq -r '.addresses.POAStakeRegistry' contracts/deployments/poa-ecdsa/poa_deploy.json
     cmds:
       - |
         mkdir -p {{.SERVICE_OUTPUT_DIR}}
@@ -102,7 +104,8 @@ tasks:
       OPERATOR_CID:
         sh: jq -r '.cid' {{.DEPLOYMENTS_ARTIFACTS_PATH}}/operator-cid.json
       TARGET_HANDLE: "ismellike.bsky.social"
-      EAS_SCHEMA_UID: "jq -r '.schema.uid' contracts/deployments/eas/eas_deploy.json"
+      EAS_SCHEMA_UID:
+        sh: jq -r '.schema.uid' contracts/deployments/eas/eas_deploy.json
     cmds:
       - |
         cd "{{.REPO_ROOT}}"
@@ -124,8 +127,6 @@ tasks:
     vars:
       AGGREGATOR_CID:
         sh: jq -r '.cid' {{.DEPLOYMENTS_ARTIFACTS_PATH}}/aggregator-cid.json
-      POA_ADDRESS:
-        sh: jq -r '.addresses.POAStakeRegistry' contracts/deployments/poa-ecdsa/poa_deploy.json
       EAS_ATTESTER_ADDRESS:
         sh: jq -r '.addresses.EASAttester' contracts/deployments/eas/eas_deploy.json
     cmds:
@@ -200,9 +201,12 @@ tasks:
 
   deploy-service:
     desc: "Deploy service to operators using wavs-cli"
+    preconditions:
+      - sh: "[ {{.ACTIVE_WAVS_COUNT}} -gt 0 ]"
+        msg: "ACTIVE_WAVS_COUNT must be greater than 0"
     vars:
       OPERATORS_RANGE:
-        sh: seq 1 {{.ACTIVE_WAVS_COUNT | default "1"}}
+        sh: seq 1 {{.ACTIVE_WAVS_COUNT}}
     deps:
       - for: { var: OPERATORS_RANGE }
         task: deploy-service-{{.ITEM}}
@@ -225,9 +229,12 @@ tasks:
 
   register-operators:
     desc: "Register operators with POA contract using poa-middleware"
+    preconditions:
+      - sh: "[ {{.ACTIVE_WAVS_COUNT}} -gt 0 ]"
+        msg: "ACTIVE_WAVS_COUNT must be greater than 0"
     vars:
       OPERATORS_RANGE:
-        sh: seq 1 {{.ACTIVE_WAVS_COUNT | default "1"}}
+        sh: seq 1 {{.ACTIVE_WAVS_COUNT}}
       RPC_URL:
         sh: task backend:get-evm-rpc-url-1
       WEIGHT: 100
@@ -268,14 +275,14 @@ tasks:
       OPERATOR_ADDRESS:
         sh: task backend:get-wavs-operator-address-{{.WAVS_INSTANCE}}
       OPERATOR_PK:
-        sh: 'cast wallet private-key --mnemonic "$(task backend:get-wavs-operator-mnemonic-{{.WAVS_INSTANCE}})"'
+        sh: 'cast wallet private-key --mnemonic "{{.OPERATOR_MNEMONIC}}"'
       HD_INDEX:
         sh: |
           curl -s -X POST "{{.WAVS_ENDPOINT}}/services/signer" \
             -H "Content-Type: application/json" \
             -d '{"service_manager":{"evm":{"chain":"{{.CHAIN_NAME}}","address":"{{.POA_ADDRESS}}"}}}' | jq -rc '.secp256k1.hd_index'
       SIGNING_KEY_PK:
-        sh: 'cast wallet private-key --mnemonic "$(task backend:get-wavs-operator-mnemonic-{{.WAVS_INSTANCE}})" --mnemonic-index {{.HD_INDEX}}'
+        sh: 'cast wallet private-key --mnemonic "{{.OPERATOR_MNEMONIC}}" --mnemonic-index {{.HD_INDEX}}'
     cmds:
       - 'echo "📝 Registering operator {{.WAVS_INSTANCE}}: {{.OPERATOR_ADDRESS}}"'
       - "{{.DOCKER_SUDO}} docker run --rm --network host -e DEPLOY_ENV={{.DEPLOY_ENV}} -e RPC_URL={{.RPC_URL}} -e FUNDED_KEY={{.DEPLOYER_PRIVATE_KEY}} -v {{.POA_NODES_DIR}}:/root/.nodes {{.POA_MIDDLEWARE_DOCKER_IMAGE}} owner_operation registerOperator {{.OPERATOR_ADDRESS}} {{.WEIGHT}}"

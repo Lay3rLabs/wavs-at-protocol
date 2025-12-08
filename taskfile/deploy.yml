@@ -73,9 +73,9 @@ tasks:
       POA_ADDRESS:
         sh: jq -r '.addresses.POAStakeRegistry' deployments/poa-ecdsa/poa_deploy.json
     cmds:
-      - >
-        forge script script/DeployEAS.s.sol:DeployEAS
-          --rpc-url {{.RPC_URL}}
-          --private-key {{.DEPLOYER_PRIVATE_KEY}}
-          --sig "run(address)" {{.POA_ADDRESS}}
+      - |
+        forge script script/DeployEAS.s.sol:DeployEAS \
+          --rpc-url {{.RPC_URL}} \
+          --private-key {{.DEPLOYER_PRIVATE_KEY}} \
+          --sig "run(address)" {{.POA_ADDRESS}} \
           --broadcast
