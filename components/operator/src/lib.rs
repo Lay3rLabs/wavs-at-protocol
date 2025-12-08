@@ -48,9 +48,8 @@ struct Component;
 
 impl Guest for Component {
     fn run(action: TriggerAction) -> std::result::Result<Vec<WasmResponse>, String> {
-        let target_handle = std::env::var("WAVS_ENV_OPERATOR_TARGET_HANDLE").map_err(|_| {
-            "No target_handle provided (set WAVS_ENV_OPERATOR_TARGET_HANDLE)".to_string()
-        })?;
+        let target_handle =
+            host::config_var("TARGET_HANDLE").ok_or("No target_handle configured".to_string())?;
 
         match action.data {
             TriggerData::Cron(TriggerDataCron { trigger_time }) => {
@@ -389,8 +388,8 @@ fn extract_did_from_uri(uri: &str) -> anyhow::Result<String> {
 }
 
 fn get_schema_uid() -> anyhow::Result<FixedBytes<32>> {
-    let schema_str = std::env::var("WAVS_ENV_EAS_SCHEMA_UID")
-        .map_err(|_| anyhow::anyhow!("WAVS_ENV_EAS_SCHEMA_UID not set"))?;
+    let schema_str =
+        host::config_var("EAS_SCHEMA_UID").ok_or(anyhow::anyhow!("EAS_SCHEMA_UID not set"))?;
 
     schema_str
         .parse()

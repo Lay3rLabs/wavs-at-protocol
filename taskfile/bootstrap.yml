@@ -101,6 +101,8 @@ tasks:
     vars:
       OPERATOR_CID:
         sh: jq -r '.cid' {{.DEPLOYMENTS_ARTIFACTS_PATH}}/operator-cid.json
+      TARGET_HANDLE: "ismellike.bsky.social"
+      EAS_SCHEMA_UID: "jq -r '.schema.uid' contracts/deployments/eas/eas_deploy.json"
     cmds:
       - |
         cd "{{.REPO_ROOT}}"
@@ -108,10 +110,10 @@ tasks:
         echo "📝 Building trigger configuration..."
 
         # Configure trigger
-        task cli:wavs -- {{.SERVICE_JSON_CMD}} workflow trigger --id {{.WORKFLOW_ID}} set-cron --schedule "*/30 * * * * *"
+        task cli:wavs -- {{.SERVICE_JSON_CMD}} workflow trigger --id {{.WORKFLOW_ID}} set-at-protocol --collection "app.bsky.feed.post" --action "create"
         task cli:wavs -- {{.SERVICE_JSON_CMD}} workflow component --id {{.WORKFLOW_ID}} set-source-uri --uri "ipfs://{{.OPERATOR_CID}}"
         task cli:wavs -- {{.SERVICE_JSON_CMD}} workflow component --id {{.WORKFLOW_ID}} permissions --http-hosts '*' --file-system true
-        task cli:wavs -- {{.SERVICE_JSON_CMD}} workflow component --id {{.WORKFLOW_ID}} env --values "WAVS_ENV_OPERATOR_TARGET_HANDLE" --values "WAVS_ENV_EAS_SCHEMA_UID"
+        task cli:wavs -- {{.SERVICE_JSON_CMD}} workflow component --id {{.WORKFLOW_ID}} config --values "TARGET_HANDLE={{.TARGET_HANDLE}}" --values "EAS_SCHEMA_UID={{.EAS_SCHEMA_UID}}"
 
         echo "✅ Trigger configuration built"
 
