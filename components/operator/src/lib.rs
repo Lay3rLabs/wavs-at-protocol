@@ -308,21 +308,9 @@ pub async fn handle_atproto_event(
         "Parent post is by targeted handle! Creating response for reply",
     );
 
-    // Extract the author's DID from the current post URI
-    let author_did = match extract_did_from_uri(&post_uri) {
-        Ok(did) => did,
-        Err(e) => {
-            host::log(
-                LogLevel::Error,
-                &format!("Error extracting DID from post URI: {}", e),
-            );
-            return Ok(vec![]);
-        }
-    };
-
     // Create the reply data
     let reply_data = ReplyData {
-        author_did,
+        author_did: repo.clone(),
         reply_text: current_post_record.text.clone(),
         reply_uri: post_uri.clone(),
         parent_post_uri: parent_uri.clone(),
