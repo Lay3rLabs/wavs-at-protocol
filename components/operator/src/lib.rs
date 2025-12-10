@@ -353,7 +353,7 @@ pub async fn handle_atproto_event(
 /// URI format: at://did:.../collection/rkey
 fn extract_did_from_uri(uri: &str) -> anyhow::Result<String> {
     let parts: Vec<&str> = uri.split('/').collect();
-    if parts.len() >= 3 && parts[0] == "at:" {
+    if parts.len() >= 3 && parts[0] == "at:" && parts[2].starts_with("did:") {
         Ok(parts[2].to_string())
     } else {
         Err(anyhow::anyhow!("Invalid ATProto URI format: {}", uri))
