@@ -5,6 +5,9 @@ includes:
     taskfile: ./config.yml
     flatten: true
 
+vars:
+  OPERATORS: 1
+
 tasks:
   all:
     desc: "Complete bootstrap process for AT Protocol WAVS service"
@@ -28,8 +31,7 @@ tasks:
       - echo "🔍 Checking prerequisites..."
       - task: :backend:start-all
         vars:
-          OPERATORS: 1
-          CHAINS: 1
+          OPERATORS: "{{.OPERATORS}}"
       - echo "✅ Infrastructure ready"
 
   build-and-upload:
@@ -202,11 +204,11 @@ tasks:
   deploy-service:
     desc: "Deploy service to operators using wavs-cli"
     preconditions:
-      - sh: "[ {{.ACTIVE_WAVS_COUNT}} -gt 0 ]"
-        msg: "ACTIVE_WAVS_COUNT must be greater than 0"
+      - sh: "[ {{.OPERATORS}} -gt 0 ]"
+        msg: "OPERATORS must be greater than 0"
     vars:
       OPERATORS_RANGE:
-        sh: seq 1 {{.ACTIVE_WAVS_COUNT}}
+        sh: seq 1 {{.OPERATORS}}
     deps:
       - for: { var: OPERATORS_RANGE }
         task: deploy-service-{{.ITEM}}
@@ -230,11 +232,11 @@ tasks:
   register-operators:
     desc: "Register operators with POA contract using poa-middleware"
     preconditions:
-      - sh: "[ {{.ACTIVE_WAVS_COUNT}} -gt 0 ]"
-        msg: "ACTIVE_WAVS_COUNT must be greater than 0"
+      - sh: "[ {{.OPERATORS}} -gt 0 ]"
+        msg: "OPERATORS must be greater than 0"
     vars:
       OPERATORS_RANGE:
-        sh: seq 1 {{.ACTIVE_WAVS_COUNT}}
+        sh: seq 1 {{.OPERATORS}}
       RPC_URL:
         sh: task backend:get-evm-rpc-url-1
       WEIGHT: 100

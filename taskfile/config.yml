@@ -43,9 +43,6 @@ vars:
   ACTIVE_CHAIN_COUNT:
     sh: |
       docker ps --format '{{"{{"}}.Names{{"}}"}}' | grep 'anvil-' | wc -l | xargs
-  ACTIVE_WAVS_COUNT:
-    sh: |
-      docker ps --format '{{"{{"}}.Names{{"}}"}}' | grep 'wavs-operator-' | wc -l | xargs
 
   DOCKER_SUDO:
     sh: |

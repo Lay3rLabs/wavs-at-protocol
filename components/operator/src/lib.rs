@@ -76,6 +76,7 @@ impl Guest for Component {
                 action,
                 cid: _,
                 record_data,
+                ..
             }) => {
                 let client = AtProtocolClient::new();
                 let timestamp: u64 = timestamp

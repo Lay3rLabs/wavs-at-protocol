@@ -73,7 +73,7 @@ tasks:
     internal: true
     deps: [clean-wit]
     vars:
-      BRANCH: '{{.BRANCH | default "at-protocol-triggers"}}'
+      BRANCH: '{{.BRANCH | default "main"}}'
       TEMP_CLONE_PATH: ".temp-clone"
     cmds:
       - echo "Downloading WIT worlds from {{.BRANCH}} branch"
