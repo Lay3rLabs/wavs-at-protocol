@@ -251,16 +251,7 @@ pub async fn handle_atproto_event(
 
     // Parse the included record; if absent or invalid, skip without fetching
     let current_post_record = match record_data.as_ref() {
-        Some(raw) => match serde_json::from_str::<post::Record>(raw) {
-            Ok(record) => record,
-            Err(e) => {
-                host::log(
-                    LogLevel::Error,
-                    &format!("Failed to parse record_data: {}", e),
-                );
-                return Ok(vec![]);
-            }
-        },
+        Some(raw) => serde_json::from_str::<post::Record>(raw)?,
         None => {
             host::log(
                 LogLevel::Error,
