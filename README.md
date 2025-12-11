@@ -16,12 +16,8 @@ This repository contains WAVS components and tooling that interact with the AT P
    ```sh
    task setup
    ```
-2. Start the backend services (IPFS, Anvil, WAVS operator(s), aggregator):
-   ```sh
-   task backend:start-all
-   ```
-   Use `task backend:stop-all` to tear everything down, or call the more granular tasks shown by `task --list`.
-3. Bootstrap the entire system:
+2. Bootstrap the entire system:
    ```sh
    task bootstrap:all
    ```
+   Use `task backend:stop-all` to tear everything down, or call the more granular tasks shown by `task --list`.
