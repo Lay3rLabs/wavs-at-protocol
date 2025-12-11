@@ -385,10 +385,6 @@ tasks:
       WAVS_SIGNING_PRIVATE_KEY:
         sh: cast wallet private-key --mnemonic "$(task backend:get-wavs-operator-mnemonic-{{.WAVS_INSTANCE}})" --mnemonic-index 1
       WAVS_LOG_LEVEL: '{{.RUST_LOG | default "info"}}'
-      WAVS_ENV_OPERATOR_TARGET_HANDLE:
-        sh: grep '^WAVS_ENV_OPERATOR_TARGET_HANDLE=' {{.REPO_ROOT}}/.env | cut -d'=' -f2 | tr -d '"'
-      WAVS_ENV_EAS_SCHEMA_UID:
-        sh: grep '^WAVS_ENV_EAS_SCHEMA_UID=' {{.REPO_ROOT}}/.env | cut -d'=' -f2 | tr -d '"'
     preconditions:
       - sh: test -n "${WAVS_OPERATOR_MNEMONIC}"
         msg: "WAVS_OPERATOR_MNEMONIC environment variable is not set for instance {{.WAVS_INSTANCE}}"

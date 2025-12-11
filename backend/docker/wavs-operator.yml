@@ -5,9 +5,16 @@ services:
     stop_signal: SIGKILL
     environment:
       - WAVS_SUBMISSION_MNEMONIC=${WAVS_OPERATOR_MNEMONIC:-}
-      - WAVS_ENV_OPERATOR_TARGET_HANDLE=${WAVS_ENV_OPERATOR_TARGET_HANDLE:-}
-      - WAVS_ENV_EAS_SCHEMA_UID=${WAVS_ENV_EAS_SCHEMA_UID:-}
-    command: ["wavs", "--home", "/wavs-home", "--data", "/var/${COMPOSE_PROJECT_NAME:-}", "--port", "${COMPOSE_WAVS_PORT:-}"]
+    command:
+      [
+        "wavs",
+        "--home",
+        "/wavs-home",
+        "--data",
+        "/var/${COMPOSE_PROJECT_NAME:-}",
+        "--port",
+        "${COMPOSE_WAVS_PORT:-}",
+      ]
     volumes:
       - "${COMPOSE_WAVS_HOME:-}:/wavs-home"
     network_mode: "host"
