@@ -7,6 +7,7 @@ includes:
 
 vars:
   OPERATORS: 1
+  TARGET_HANDLE: "ismellike.bsky.social"
 
 tasks:
   all:
@@ -105,7 +106,6 @@ tasks:
     vars:
       OPERATOR_CID:
         sh: jq -r '.cid' {{.DEPLOYMENTS_ARTIFACTS_PATH}}/operator-cid.json
-      TARGET_HANDLE: "ismellike.bsky.social"
       EAS_SCHEMA_UID:
         sh: jq -r '.schema.uid' contracts/deployments/eas/eas_deploy.json
     cmds:
