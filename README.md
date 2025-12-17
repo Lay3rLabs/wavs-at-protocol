@@ -24,7 +24,6 @@ WAVS AT Protocol is a decentralized service that bridges AT Protocol social inte
    ```
    Use `task backend:stop-all` to tear everything down, or call the more granular tasks shown by `task --list`.
 
-
 ## How It Works
 
 ### 1. Configuration
@@ -61,3 +60,7 @@ For each qualifying reply:
 - Links to original post via AT Protocol URI
 - Stores author information and reply content
 - Generates immutable on-chain record
+
+## License
+
+GPL-3.0-or-later. See `LICENSE` for details.
