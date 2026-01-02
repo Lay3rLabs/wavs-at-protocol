@@ -61,6 +61,14 @@ For each qualifying reply:
 - Stores author information and reply content
 - Generates immutable on-chain record
 
+## Querying Attestations
+
+Query all attestations created for the AT Protocol schema:
+
+```sh
+task query:attestations
+```
+
 ## License
 
 GPL-3.0-or-later. See `LICENSE` for details.
