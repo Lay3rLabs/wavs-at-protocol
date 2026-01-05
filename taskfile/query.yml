@@ -1,0 +1,26 @@
+version: "3"
+
+silent: true
+
+includes:
+    config:
+        taskfile: ./config.yml
+        flatten: true
+
+tasks:
+    attestations:
+        desc: "Query EAS attestations for the AT Protocol schema"
+        vars:
+            RPC_URL:
+                sh: task backend:get-evm-rpc-url-1
+            EAS_ADDRESS:
+                sh: jq -r '.addresses.EAS' contracts/deployments/eas/eas_deploy.json 2>/dev/null || echo ""
+            EAS_SCHEMA_UID:
+                sh: jq -r '.schema.uid' contracts/deployments/eas/eas_deploy.json 2>/dev/null || echo ""
+        preconditions:
+            - sh: "[ -n '{{.EAS_ADDRESS}}' ]"
+              msg: "EAS_ADDRESS not found. Deploy contracts first with: task deploy:deploy-eas"
+            - sh: "[ -n '{{.EAS_SCHEMA_UID}}' ]"
+              msg: "EAS_SCHEMA_UID not found. Deploy contracts first with: task deploy:deploy-eas"
+        cmds:
+            - cast logs --rpc-url "{{.RPC_URL}}" --address "{{.EAS_ADDRESS}}" "Attested(address,address,bytes32,bytes32)"

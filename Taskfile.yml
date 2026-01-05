@@ -8,6 +8,7 @@ includes:
   backend: ./taskfile/backend.yml
   deploy: ./taskfile/deploy.yml
   bootstrap: ./taskfile/bootstrap.yml
+  query: ./taskfile/query.yml
 
 tasks:
   default:
